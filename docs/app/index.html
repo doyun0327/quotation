@@ -54,27 +54,32 @@
       letter-spacing: .28em;
       color: var(--muted);
     }
-    .duo {
-      position: relative;
+    /* Real home screens with the Dearly widget, in phone frames. */
+    .phones {
       display: flex;
       justify-content: center;
-      align-items: flex-end;
-      gap: 4px;
+      align-items: flex-start;
+      gap: 14px;
       margin: 26px 0 8px;
     }
-    .duo img {
-      width: 46%;
-      max-width: 168px;
-      aspect-ratio: 1;
-      object-fit: contain;
-      image-rendering: pixelated;
-      background: var(--card);
-      border: 2px dashed var(--dash);
-      border-radius: 28px;
-      padding: 6px;
+    .phone {
+      width: 47%;
+      max-width: 178px;
+      padding: 5px;
+      border-radius: 30px;
+      background: #1d2129;
+      box-shadow: 0 0 0 2px var(--dash), 0 14px 32px rgba(44, 51, 64, .18);
     }
-    .duo img:first-child { transform: rotate(-4deg); }
-    .duo img:last-child { transform: rotate(4deg); }
+    .phone:first-child { transform: rotate(-3deg); }
+    .phone:last-child { transform: rotate(3deg); margin-top: 18px; }
+    .phone img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1 / 2.1;
+      object-fit: cover;
+      border-radius: 25px;
+    }
     .bubble {
       display: inline-block;
       margin: 14px 0 0;
@@ -134,9 +139,17 @@
     <h1 class="brand">Dearly</h1>
     <p class="sub">FOR A KINDER YOU</p>
 
-    <div class="duo">
-      <img src="girl2.png" alt="곰돌이 귀 머리띠를 한 Dearly 캐릭터" width="168" height="168" />
-      <img src="girl3.png" alt="노란 우비를 입은 Dearly 캐릭터" width="168" height="168" />
+    <div class="phones">
+      <div class="phone">
+        <img src="home-widget.jpg"
+          alt="아이폰 홈 화면에 놓인 Dearly 위젯: 탑 위의 스님과 소녀 캐릭터가 말풍선으로 명언을 건네는 모습"
+          width="887" height="1774" />
+      </div>
+      <div class="phone">
+        <img src="home-widget-2.jpg"
+          alt="안드로이드 홈 화면에 놓인 Dearly 위젯: 하트 모양 위젯 안에서 두 캐릭터가 '잘할수있어!!!!'라고 응원하는 모습"
+          width="923" height="2000" />
+      </div>
     </div>
     <span class="bubble">우리 같이 위젯 꾸밀래?</span>
 
