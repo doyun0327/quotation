@@ -353,7 +353,8 @@ class DdayCloudSync {
       }
     }
 
-    if (ddayId == TogetherTestRoom.roomId && !togetherTestRoom.enabled) {
+    // The old test room can no longer be joined: never bring it back.
+    if (ddayId == LegacyTestRoom.roomId) {
       if (ddayController.items.any((e) => e.id == ddayId)) {
         await ddayController.remove(ddayId);
       }
@@ -374,16 +375,11 @@ class DdayCloudSync {
         ...namedMembers.where((m) => m.uid != myUid),
       ].toList();
     }
-    final shownFriends =
-        (ddayId == TogetherTestRoom.roomId &&
-            friendsForMe.isEmpty &&
-            togetherTestRoom.enabled)
-        ? [TogetherTestRoom.placeholderFriend()]
-        : TogetherCrowdLayout.withoutMe(
-            friendsForMe,
-            myIds: {myUid, 'local'},
-            myCharacterId: ddayController.meCharacterIdForRoom(ddayId),
-          );
+    final shownFriends = TogetherCrowdLayout.withoutMe(
+      friendsForMe,
+      myIds: {myUid, 'local'},
+      myCharacterId: ddayController.meCharacterIdForRoom(ddayId),
+    );
 
     // My own character in this room (set per room in the decorator; the
     // main-screen character is only the default when none was stored).
@@ -405,7 +401,7 @@ class DdayCloudSync {
         g.toString(),
     ];
     final iAmMember = hostUid == myUid || guestUids.contains(myUid);
-    if (!hasLocal && !iAmMember && ddayId != TogetherTestRoom.roomId) {
+    if (!hasLocal && !iAmMember) {
       return null;
     }
 
@@ -941,8 +937,9 @@ class DdayCloudSync {
 
     // Friends' iPhones show this picture straight from the notice
     // (notification service extension), even when the app is not running.
-    final cardId =
-        notifyFriends ? await WidgetCardUpload.upload(item.id) : null;
+    final cardId = notifyFriends
+        ? await WidgetCardUpload.upload(item.id)
+        : null;
     try {
       await _db.collection('dday_memberships').doc(item.id).set({
         'layoutCanvasW': cw,
@@ -1014,7 +1011,6 @@ class DdayCloudSync {
   static Future<void> queueLeave(String roomId) async {
     if (!CloudConsent.accepted) return;
     if (FirebaseAuth.instance.currentUser == null || roomId.isEmpty) return;
-    if (roomId == TogetherTestRoom.roomId) return;
     await _setPendingLeave(roomId, pending: true);
   }
 
@@ -1022,7 +1018,6 @@ class DdayCloudSync {
     if (!CloudConsent.accepted) return;
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null || roomId.isEmpty) return;
-    if (roomId == TogetherTestRoom.roomId) return;
 
     await _setPendingLeave(roomId, pending: true);
     final ref = _db.collection('dday_memberships').doc(roomId);

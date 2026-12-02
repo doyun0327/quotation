@@ -240,7 +240,7 @@ class AuthController extends ChangeNotifier {
       debugPrint('Auth init: $e');
       await ensureAnonymous();
     }
-    unawaited(togetherTestRoom.restoreIfEnabled());
+    unawaited(LegacyTestRoom.cleanUp());
     final nick = _nickname?.trim();
     if (nick != null && nick.isNotEmpty) {
       unawaited(UserProfileSync.syncDisplayName(nick));

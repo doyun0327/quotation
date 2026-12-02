@@ -8,7 +8,6 @@ import 'package:quotation/data/dday_cloud_sync.dart';
 import 'package:quotation/data/dday_controller.dart';
 import 'package:quotation/data/home_widget_sync.dart';
 import 'package:quotation/data/room_local_cleanup.dart';
-import 'package:quotation/data/together_test_room.dart';
 import 'package:quotation/l10n/app_strings.dart';
 import 'package:quotation/l10n/locale_controller.dart';
 import 'package:quotation/screens/dday_accept_invite_screen.dart';
@@ -91,43 +90,29 @@ class _DdayScreenState extends State<DdayScreen> {
     );
     if (ok != true) return;
     final roomId = item.id;
-    // The shared test room is switched off as a whole (it also keeps its own
-    // "on" flag, which would bring it back on the next start otherwise).
-    if (roomId == TogetherTestRoom.roomId) {
-      final off = await togetherTestRoom.setEnabled(false);
-      if (!off || togetherTestRoom.enabled) {
-        await ddayController.markLeft(roomId);
-        await ddayController.remove(roomId);
-      }
-    } else {
-      // Remembered first: the cloud listener or the next start must not
-      // bring the room back, even if the leave below fails or the app is
-      // closed right now. The room is gone from the list at once; telling
-      // the server (friends lose my character, a host hands the room over)
-      // happens behind it and is retried on the next start when it fails.
-      await ddayController.markLeft(roomId);
-      await DdayCloudSync.queueLeave(roomId);
-      await ddayController.remove(roomId);
-      await RoomLocalCleanup.run(roomId);
-    }
+    // Remembered first: the cloud listener or the next start must not
+    // bring the room back, even if the leave below fails or the app is
+    // closed right now. The room is gone from the list at once; telling
+    // the server (friends lose my character, a host hands the room over)
+    // happens behind it and is retried on the next start when it fails.
+    await ddayController.markLeft(roomId);
+    await DdayCloudSync.queueLeave(roomId);
+    await ddayController.remove(roomId);
+    await RoomLocalCleanup.run(roomId);
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             // iOS redraws the widget gallery on its own schedule.
             defaultTargetPlatform == TargetPlatform.iOS
                 ? '${AppStrings.current.roomLeftToast}\n'
-                    '${AppStrings.current.roomWidgetLeaveNote}'
+                      '${AppStrings.current.roomWidgetLeaveNote}'
                 : AppStrings.current.roomLeftToast,
           ),
         ),
       );
     }
-    if (roomId != TogetherTestRoom.roomId) {
-      unawaited(DdayCloudSync.leaveRoom(roomId));
-    }
+    unawaited(DdayCloudSync.leaveRoom(roomId));
     await HomeWidgetSync.syncDday();
   }
 

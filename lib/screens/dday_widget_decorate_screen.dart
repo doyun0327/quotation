@@ -146,7 +146,6 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
   Timer? _idleCheck;
   bool _closing = false;
   static const _idleLimit = Duration(minutes: 3);
-  bool _savingCheer = false;
   final bool _loggingIn = false;
 
   final _cheerCtrl = TextEditingController();
@@ -571,50 +570,64 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
     await _persist();
   }
 
-  Future<bool> _saveCheerIfNeeded({bool quiet = false}) async {
+  /// Tells the room what "적용" saved on this phone: the cheer words first,
+  /// then the shared look with the friends' push. Runs after the screen has
+  /// closed, so it uses nothing from the State; [messenger] is the app's,
+  /// for a failure notice.
+  static Future<void> _shareWithRoomInBackground({
+    required String roomId,
+    required String cheer,
+    required String previousCheer,
+    required double canvasW,
+    required double canvasH,
+    required ScaffoldMessengerState messenger,
+    required bool quiet,
+  }) async {
     final t = AppStrings.current;
-    final text = _cheerCtrl.text.trim();
-    final existing = _room?.latestCheer?.trim() ?? '';
-    if (_savingCheer || _loggingIn) return false;
-    // The local copy alone is not enough: leaving with Back keeps the words
-    // on this phone only, so "unchanged" here can still be unsent. Skip the
-    // write only when the room's cloud text already matches (or cannot be
-    // read: then nothing is lost by not writing). An emptied field is saved
-    // too, so the old words do not come back.
-    if (text == existing) {
-      final cloud = await TogetherCheerRepository.cloudText(widget.roomId);
-      if (cloud == null || cloud == text) return true;
-      if (!mounted) return false;
+    void fail(String message) {
+      if (quiet || !messenger.mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     }
 
-    final ok = await authController.ensureFirebaseSession();
-    if (!ok) {
-      if (!mounted) return false;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(t.togetherCheerFailed)));
-      return false;
+    try {
+      // The local copy alone is not enough: leaving with Back keeps the
+      // words on this phone only, so "unchanged" here can still be unsent.
+      // Skip the write only when the room's cloud text already matches (or
+      // cannot be read: then nothing is lost by not writing). An emptied
+      // field is saved too, so the old words do not come back.
+      var writeCheer = true;
+      if (cheer == previousCheer) {
+        final cloud = await TogetherCheerRepository.cloudText(roomId);
+        writeCheer = cloud != null && cloud != cheer;
+      }
+      if (writeCheer) {
+        if (!await authController.ensureFirebaseSession()) {
+          fail(t.togetherCheerFailed);
+        } else {
+          final result = await TogetherCheerRepository.save(
+            roomId: roomId,
+            text: cheer,
+          );
+          if (!result.ok) {
+            fail(switch (result.errorCode) {
+              'not_signed_in' => t.togetherCheerNeedLogin,
+              'permission' => t.togetherCheerPermission,
+              'other_account' => t.togetherCheerOtherAccount,
+              _ => t.togetherCheerFailed,
+            });
+          }
+        }
+      }
+      await DdayCloudSync.pushSharedLayout(
+        roomId: roomId,
+        notifyFriends: true,
+        canvasW: canvasW,
+        canvasH: canvasH,
+      );
+    } catch (e) {
+      debugPrint('shareWithRoomInBackground: $e');
+      fail(t.togetherCheerFailed);
     }
-
-    setState(() => _savingCheer = true);
-    final result = await TogetherCheerRepository.save(
-      roomId: widget.roomId,
-      text: text,
-    );
-    if (!mounted) return false;
-    setState(() => _savingCheer = false);
-    if (result.ok) return true;
-    if (quiet) return false;
-    final message = switch (result.errorCode) {
-      'not_signed_in' => t.togetherCheerNeedLogin,
-      'permission' => t.togetherCheerPermission,
-      'other_account' => t.togetherCheerOtherAccount,
-      _ => t.togetherCheerFailed,
-    };
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
-    return false;
   }
 
   Future<void> _loadExportLabel() async {
@@ -628,15 +641,15 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
   }
 
   Future<void> _persist({bool applyToHome = false, bool toast = false}) async {
-    // A cheer the room did not take must not look applied: the cloud copy
-    // would put the old words back a moment later.
-    var cheerOk = true;
+    // Applying saves on this phone and updates the widget right away; the
+    // room (cheer words, then the shared look and the friends' push) is
+    // told in the background so the button does not wait on the network.
+    // A failure there shows its own message afterwards.
+    final messenger = ScaffoldMessenger.of(context);
+    final previousCheer = _room?.latestCheer?.trim() ?? '';
     if (applyToHome) {
-      cheerOk = await _saveCheerIfNeeded(quiet: !toast);
-      if (cheerOk) {
-        await ddayController.setRoomCheer(widget.roomId, _cheerCtrl.text);
-        _lastPulledCheer = _cheerCtrl.text.trim();
-      }
+      await ddayController.setRoomCheer(widget.roomId, _cheerCtrl.text);
+      _lastPulledCheer = _cheerCtrl.text.trim();
     }
     await ddayController.setDuoOffsets(
       roomId: widget.roomId,
@@ -657,7 +670,8 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       shape: _shape,
       widgetSize: _widgetSize,
       bubbles: _bubbles,
-      notifyFriends: applyToHome,
+      // Shared with the room by [_shareWithRoomInBackground] instead.
+      notifyFriends: false,
       canvasW: _previewSize.width,
       canvasH: _previewSize.height,
       crowdKey: (_crowdDirty || applyToHome) ? _placedKey : null,
@@ -676,6 +690,17 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
     );
     if (_crowdDirty) _crowdDirty = false;
     if (applyToHome) {
+      unawaited(
+        _shareWithRoomInBackground(
+          roomId: widget.roomId,
+          cheer: _cheerCtrl.text.trim(),
+          previousCheer: previousCheer,
+          canvasW: _previewSize.width,
+          canvasH: _previewSize.height,
+          messenger: messenger,
+          quiet: !toast,
+        ),
+      );
       final previousRoom = ddayController.widgetDday?.id;
       await ddayController.applyRoomToHomeWidget(widget.roomId);
       final pin = await HomeWidgetSync.syncAndOfferPinTogetherWidget(
@@ -689,7 +714,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       // The launcher may still list a widget the user already removed, so
       // "already on home" offers an add button instead of assuming it.
       final onHome = pin == TogetherPinResult.alreadyOnHome;
-      if (((toast && cheerOk) || onHome) && mounted) {
+      if ((toast || onHome) && mounted) {
         final t = AppStrings.current;
         // Galaxy gets the add button (its launcher can lose the widget);
         // iPhone and other phones just get the confirmation.
@@ -1808,7 +1833,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
 
   /// Top-right "적용": share the look with the room and update the widget.
   Future<void> _applyToHome() async {
-    if (_applying || _savingCheer || _loggingIn) return;
+    if (_applying || _loggingIn) return;
     setState(() => _applying = true);
     try {
       await _applyToHomeOnce();
@@ -2021,9 +2046,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                   padding: const EdgeInsets.only(right: 12),
                   child: TextButton(
                     key: _coachApplyKey,
-                    onPressed: (_applying || _savingCheer || _loggingIn)
-                        ? null
-                        : _applyToHome,
+                    onPressed: (_applying || _loggingIn) ? null : _applyToHome,
                     style: TextButton.styleFrom(
                       foregroundColor: palette.accent,
                       padding: const EdgeInsets.symmetric(
@@ -2054,7 +2077,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                             style: AppTheme.body.copyWith(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: (_savingCheer || _loggingIn)
+                              color: _loggingIn
                                   ? AppColors.muted
                                   : palette.accent,
                             ),
@@ -2313,7 +2336,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                                 maxLength: 80,
                                 maxLines: 3,
                                 minLines: 2,
-                                enabled: !_savingCheer && !_loggingIn,
+                                enabled: !_loggingIn,
                                 style: AppTheme.body.copyWith(
                                   fontFamily: 'Galmuri',
                                   fontSize: 16,
@@ -2396,7 +2419,9 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                                         // iPhone: transparent or pastel with no home photo
                                         // yet → explain and offer to add.
                                         if ((theme.isNone ||
-                                                theme.id.startsWith('pastel_')) &&
+                                                theme.id.startsWith(
+                                                  'pastel_',
+                                                )) &&
                                             IosFakeWallpaper.isIOS &&
                                             _iosWallpaperPath == null) {
                                           await _offerIosFakeWallpaper();
@@ -2503,79 +2528,73 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                                         ),
                                       );
                                     }
-                                      final style =
-                                          TogetherSticker.styles[index - 1];
-                                      // Paid subscribers right away; everyone else
-                                      // (free trial included) once they shared Dearly
-                                      // with a friend (kept for good).
-                                      final locked = !_canUseStickers;
-                                      final placed = _bubbles
-                                          .where((b) => b.sticker == style.id)
-                                          .length;
-                                      return _bgChoice(
-                                        // Every sticker kind on the card stays lit, so
-                                        // several can be picked at once.
-                                        selected: placed > 0,
-                                        accent: palette.accent,
-                                        locked: locked,
-                                        onTap: () async {
-                                          if (locked) {
-                                            if (await _offerStickerShare() &&
-                                                mounted) {
-                                              _addSticker(style);
-                                            }
-                                            return;
+                                    final style =
+                                        TogetherSticker.styles[index - 1];
+                                    // Paid subscribers right away; everyone else
+                                    // (free trial included) once they shared Dearly
+                                    // with a friend (kept for good).
+                                    final locked = !_canUseStickers;
+                                    final placed = _bubbles
+                                        .where((b) => b.sticker == style.id)
+                                        .length;
+                                    return _bgChoice(
+                                      // Every sticker kind on the card stays lit, so
+                                      // several can be picked at once.
+                                      selected: placed > 0,
+                                      accent: palette.accent,
+                                      locked: locked,
+                                      onTap: () async {
+                                        if (locked) {
+                                          if (await _offerStickerShare() &&
+                                              mounted) {
+                                            _addSticker(style);
                                           }
-                                          _addSticker(style);
-                                        },
-                                        child: Stack(
-                                          children: [
-                                            Positioned.fill(
-                                              child: Padding(
-                                                padding: const EdgeInsets.all(
-                                                  6,
+                                          return;
+                                        }
+                                        _addSticker(style);
+                                      },
+                                      child: Stack(
+                                        children: [
+                                          Positioned.fill(
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(6),
+                                              child: Image.asset(
+                                                style.asset,
+                                                fit: BoxFit.contain,
+                                                filterQuality:
+                                                    FilterQuality.medium,
+                                              ),
+                                            ),
+                                          ),
+                                          if (placed > 0)
+                                            Positioned(
+                                              right: 3,
+                                              top: 3,
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 5,
+                                                      vertical: 1,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: palette.accent,
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
                                                 ),
-                                                child: Image.asset(
-                                                  style.asset,
-                                                  fit: BoxFit.contain,
-                                                  filterQuality:
-                                                      FilterQuality.medium,
+                                                child: Text(
+                                                  '$placed',
+                                                  style: AppTheme.body.copyWith(
+                                                    fontFamily: 'Galmuri',
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Colors.white,
+                                                  ),
                                                 ),
                                               ),
                                             ),
-                                            if (placed > 0)
-                                              Positioned(
-                                                right: 3,
-                                                top: 3,
-                                                child: Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 5,
-                                                        vertical: 1,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: palette.accent,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          8,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    '$placed',
-                                                    style: AppTheme.body
-                                                        .copyWith(
-                                                          fontFamily: 'Galmuri',
-                                                          fontSize: 10,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                          color: Colors.white,
-                                                        ),
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      );
+                                        ],
+                                      ),
+                                    );
                                   },
                                 ),
                               ),

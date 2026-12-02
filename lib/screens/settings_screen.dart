@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:quotation/screens/widget_how_to_screen.dart';
 import 'package:quotation/widgets/ios_widget_guide.dart';
 import 'package:quotation/widgets/subscribe_flow.dart';
@@ -7,7 +8,6 @@ import 'package:quotation/data/auth_controller.dart';
 import 'package:quotation/data/billing_controller.dart';
 import 'package:quotation/data/encouragement_notification_scheduler.dart';
 import 'package:quotation/data/membership_controller.dart';
-import 'package:quotation/data/push_trace.dart';
 import 'package:quotation/l10n/app_strings.dart';
 import 'package:quotation/screens/account_deletion_screen.dart';
 import 'package:quotation/screens/legal_screen.dart';
@@ -25,18 +25,21 @@ import 'package:quotation/widgets/sign_in_flow.dart';
 import 'package:quotation/widgets/subscription_terms.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({
-    super.key,
-    this.onBack,
-  });
+  const SettingsScreen({super.key, this.onBack});
 
   final VoidCallback? onBack;
+
+  /// Installed version (pubspec `version`, e.g. "1.0.22"), read once.
+  static final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
 
   void _toast(BuildContext context, String message) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: AppTheme.body.copyWith(color: Colors.white)),
+        content: Text(
+          message,
+          style: AppTheme.body.copyWith(color: Colors.white),
+        ),
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.ink,
       ),
@@ -54,7 +57,10 @@ class SettingsScreen extends StatelessWidget {
     final code = await billingController.restorePurchases();
     if (!context.mounted) return;
     final t = AppStrings.current;
-    _toast(context, code == null ? t.restorePurchasesDone : t.billingError(code));
+    _toast(
+      context,
+      code == null ? t.restorePurchasesDone : t.billingError(code),
+    );
   }
 
   Future<void> _signOut(BuildContext context) async {
@@ -108,17 +114,12 @@ class SettingsScreen extends StatelessWidget {
                             ),
                           ),
                         ),
-                        // Hidden: long-press shows the push trace
-                        // (PushTrace), for checking a friend's iPhone.
-                        GestureDetector(
-                          onLongPress: () => _showPushTrace(context),
-                          child: Text(
-                            t.settingsTitle,
-                            style: AppTheme.body.copyWith(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                              color: palette.accent,
-                            ),
+                        Text(
+                          t.settingsTitle,
+                          style: AppTheme.body.copyWith(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: palette.accent,
                           ),
                         ),
                       ],
@@ -133,7 +134,8 @@ class SettingsScreen extends StatelessWidget {
                         title: t.accountSection,
                         children: [
                           SettingsItem(
-                            leading: signedIn && authController.signedInWithApple
+                            leading:
+                                signedIn && authController.signedInWithApple
                                 ? const AppleMark()
                                 : signedIn && user.photoUrl != null
                                 ? ClipRRect(
@@ -148,12 +150,13 @@ class SettingsScreen extends StatelessWidget {
                                     ),
                                   )
                                 : const GoogleMark(),
-                            title: authController.nickname ?? t.nicknameEmptyTitle,
+                            title:
+                                authController.nickname ?? t.nicknameEmptyTitle,
                             // Apple "Hide My Email" gives a random relay address.
                             subtitle: authController.hidesAppleEmail
                                 ? t.appleSignedInLabel
                                 : authController.googleEmail ??
-                                    t.nicknameEditSubtitle,
+                                      t.nicknameEditSubtitle,
                             trailing: signedIn
                                 ? PopupMenuButton<String>(
                                     enabled: !authController.isBusy,
@@ -408,12 +411,15 @@ class SettingsScreen extends StatelessWidget {
                               icon: Icons.info_outline_rounded,
                               title: t.appInfoTitle,
                               subtitle: '',
-                              trailing: Text(
-                                'v1.0.0',
-                                style: AppTheme.body.copyWith(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.muted,
+                              trailing: FutureBuilder<PackageInfo>(
+                                future: _packageInfo,
+                                builder: (context, snap) => Text(
+                                  snap.hasData ? 'v${snap.data!.version}' : '',
+                                  style: AppTheme.body.copyWith(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.muted,
+                                  ),
                                 ),
                               ),
                             ),
@@ -470,8 +476,8 @@ class _EveningCheerToggleState extends State<_EveningCheerToggle> {
             ? EncouragementNotificationScheduler.isMorningEnabled()
             : EncouragementNotificationScheduler.isEveningEnabled())
         .then((on) {
-      if (mounted) setState(() => _on = on);
-    });
+          if (mounted) setState(() => _on = on);
+        });
   }
 
   void _set(bool value) {
@@ -523,10 +529,7 @@ class _AccountMoreButton extends StatelessWidget {
     return Container(
       width: 3,
       height: 3,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 
@@ -540,48 +543,8 @@ class _AccountMoreButton extends StatelessWidget {
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          _dot(color),
-          const SizedBox(height: 3),
-          _dot(color),
-        ],
+        children: [_dot(color), const SizedBox(height: 3), _dot(color)],
       ),
     );
   }
-}
-
-
-Future<void> _showPushTrace(BuildContext context) async {
-  final lines = await PushTrace.read();
-  if (!context.mounted) return;
-  await showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Push log'),
-      content: SizedBox(
-        width: double.maxFinite,
-        height: 420,
-        child: SingleChildScrollView(
-          reverse: true,
-          child: SelectableText(
-            lines.isEmpty ? '(empty)' : lines.join('\n'),
-            style: const TextStyle(fontSize: 11, height: 1.35),
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () async {
-            await PushTrace.clear();
-            if (ctx.mounted) Navigator.pop(ctx);
-          },
-          child: const Text('Clear'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('OK'),
-        ),
-      ],
-    ),
-  );
 }
