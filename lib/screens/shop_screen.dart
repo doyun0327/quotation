@@ -58,6 +58,52 @@ class _ShopScreenState extends State<ShopScreen> {
   String _seedPrice(SunflowerSeedPack pack) =>
       billingController.seedPrice(pack) ?? pack.fallbackPrice;
 
+  String _packPrice(CharacterPack pack) =>
+      billingController.packPrice(pack) ?? '…';
+
+  /// Confirms and buys the whole [pack] once with a store purchase (owned
+  /// forever, separate from premium). Single characters use seeds instead.
+  Future<void> _buyPack(CharacterPack pack) async {
+    final t = AppStrings.current;
+    // Never ask to buy without the real store price on screen.
+    if (billingController.packPrice(pack) == null) {
+      unawaited(billingController.loadPackPrices());
+      _toast(t.billingError('not_found'));
+      return;
+    }
+    final name = t.characterPackName(pack.id);
+    final price = _packPrice(pack);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.shopPackBuyTitle(name), style: AppTheme.body),
+        content: Text(
+          t.shopPackBuyBody(pack.characterIds.length, price),
+          style: AppTheme.body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(t.togetherCheerCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(t.shopPackBuy(price)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (!await suggestSignInBeforePurchase(context) || !mounted) return;
+    final code = await billingController.buyPack(pack);
+    if (!mounted) return;
+    if (code != null) {
+      _toast(t.billingError(code));
+      return;
+    }
+    if (characterController.ownsPack(pack)) _toast(t.shopPackBought(name));
+  }
+
   Future<void> _showSeedTopUp() async {
     unawaited(billingController.loadSeedPrices());
     if (!mounted) return;
@@ -436,17 +482,38 @@ class _ShopScreenState extends State<ShopScreen> {
                     ),
                   )
                 else
-                  Text(
-                    t.sunflowerSeedsPackHint,
-                    style: AppTheme.body.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.muted,
+                  FilledButton(
+                    onPressed: _busy || billingController.isBusy
+                        ? null
+                        : () => _buyPack(pack),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    child: Text(
+                      t.shopPackBuy(_packPrice(pack)),
+                      style: AppTheme.body.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
               ],
             ),
           ),
+          if (!characterController.ownsPackFully(pack))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 0, 10),
+              child: Text(
+                t.sunflowerSeedsPackHint,
+                style: AppTheme.body.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.muted,
+                ),
+              ),
+            ),
           GridView.count(
             crossAxisCount: 3,
             mainAxisSpacing: 12,
