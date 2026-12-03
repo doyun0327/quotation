@@ -9,6 +9,7 @@ import 'package:quotation/data/character_controller.dart';
 import 'package:quotation/data/home_widget_sync.dart';
 import 'package:quotation/data/user_profile_sync.dart';
 import 'package:quotation/data/membership_controller.dart';
+import 'package:quotation/data/sunflower_seeds_controller.dart';
 import 'package:quotation/l10n/app_strings.dart';
 import 'package:quotation/l10n/locale_controller.dart';
 import 'package:quotation/theme/app_colors.dart';
@@ -18,6 +19,7 @@ import 'package:quotation/theme/visual_style_controller.dart';
 import 'package:quotation/widgets/app_pixel_icon.dart';
 import 'package:quotation/widgets/hamfoot_icon.dart';
 import 'package:quotation/widgets/sign_in_flow.dart';
+import 'package:quotation/widgets/sunflower_icon.dart';
 import 'package:quotation/widgets/subscription_terms.dart';
 
 class ShopScreen extends StatefulWidget {
@@ -50,28 +52,130 @@ class _ShopScreenState extends State<ShopScreen> {
     super.initState();
     InterstitialAds.preload();
     unawaited(billingController.loadPackPrices());
+    unawaited(billingController.loadSeedPrices());
   }
 
-  String _packPrice(CharacterPack pack) =>
-      billingController.packPrice(pack) ?? '…';
+  String _seedPrice(SunflowerSeedPack pack) =>
+      billingController.seedPrice(pack) ?? pack.fallbackPrice;
 
-  /// Confirms and buys [pack] once (owned forever, separate from premium).
-  Future<void> _buyPack(CharacterPack pack) async {
+  Future<void> _showSeedTopUp() async {
+    unawaited(billingController.loadSeedPrices());
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        final t = AppStrings.current;
+        final accent = context.palette.accent;
+        return ListenableBuilder(
+          listenable: billingController,
+          builder: (context, _) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                4,
+                20,
+                20 + MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const SunflowerIcon(size: 22),
+                      const SizedBox(width: 8),
+                      Text(
+                        t.sunflowerSeedsTopUpTitle,
+                        style: AppTheme.body.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    t.sunflowerSeedsOnlySpecial,
+                    style: AppTheme.body.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  for (final pack in SunflowerSeedPack.all) ...[
+                    _SeedPackTile(
+                      pack: pack,
+                      price: _seedPrice(pack),
+                      accent: accent,
+                      highlight: pack == SunflowerSeedPack.twenty,
+                      busy: _busy || billingController.isBusy,
+                      onBuy: () => _buySeedPack(pack),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _buySeedPack(SunflowerSeedPack pack) async {
     final t = AppStrings.current;
-    // Never ask to buy without the real store price on screen.
-    if (billingController.packPrice(pack) == null) {
-      unawaited(billingController.loadPackPrices());
-      _toast(t.billingError('not_found'));
+    if (!await suggestSignInBeforePurchase(context) || !mounted) return;
+    setState(() => _busy = true);
+    final code = await billingController.buySeeds(pack);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (code != null) {
+      _toast(t.billingError(code));
       return;
     }
-    final name = t.characterPackName(pack.id);
-    final price = _packPrice(pack);
+    _toast(t.sunflowerSeedsGranted(pack.amount));
+    if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+  }
+
+  /// Buys one special-pack character with sunflower seeds.
+  Future<void> _buyWithSeeds(AppCharacter character) async {
+    final t = AppStrings.current;
+    final cost = SunflowerSeedsController.costPerCharacter;
+    final balance = sunflowerSeedsController.balance;
+    if (balance < cost) {
+      final topUp = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(t.sunflowerSeedsBuyTitle(), style: AppTheme.body),
+          content: Text(t.sunflowerSeedsInsufficient, style: AppTheme.body),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(t.togetherCheerCancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(t.sunflowerSeedsTopUp),
+            ),
+          ],
+        ),
+      );
+      if (topUp == true && mounted) await _showSeedTopUp();
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(t.shopPackBuyTitle(name), style: AppTheme.body),
+        title: Text(t.sunflowerSeedsBuyTitle(), style: AppTheme.body),
         content: Text(
-          t.shopPackBuyBody(pack.characterIds.length, price),
+          t.sunflowerSeedsBuyBody(cost, balance),
           style: AppTheme.body,
         ),
         actions: [
@@ -81,20 +185,28 @@ class _ShopScreenState extends State<ShopScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(t.shopPackBuy(price)),
+            child: Text(t.sunflowerSeedsBuyConfirm),
           ),
         ],
       ),
     );
     if (ok != true || !mounted) return;
     if (!await suggestSignInBeforePurchase(context) || !mounted) return;
-    final code = await billingController.buyPack(pack);
+    setState(() => _busy = true);
+    final code = await sunflowerSeedsController.buyCharacter(character);
     if (!mounted) return;
-    if (code != null) {
-      _toast(t.billingError(code));
+    setState(() => _busy = false);
+    if (code == 'insufficient') {
+      await _showSeedTopUp();
       return;
     }
-    if (characterController.ownsPack(pack)) _toast(t.shopPackBought(name));
+    if (code == 'owned') {
+      await _select(character);
+      return;
+    }
+    if (code != null) return;
+    _toast(t.sunflowerSeedsBought);
+    await _select(character);
   }
 
   Future<void> _select(AppCharacter character) async {
@@ -119,12 +231,8 @@ class _ShopScreenState extends State<ShopScreen> {
       _toast(AppStrings.current.shareEventLocked);
       return;
     }
-    final pack = character.pack;
-    if (pack != null) {
-      await _buyPack(pack);
-      if (mounted && characterController.isUsable(character)) {
-        await _select(character);
-      }
+    if (character.pack != null) {
+      await _buyWithSeeds(character);
       return;
     }
     final t = AppStrings.current;
@@ -226,10 +334,12 @@ class _ShopScreenState extends State<ShopScreen> {
 
   Widget _tile(AppCharacter character, String selected, Color accent) {
     final usable = characterController.isUsable(character);
+    final seedLocked = !usable && character.pack != null;
     return _ShopTile(
       character: character,
       selected: selected == character.id,
       locked: !usable,
+      seedCost: seedLocked ? SunflowerSeedsController.costPerCharacter : null,
       ad: characterController.canUnlockWithAd(character),
       favorite: characterController.isFavorite(character),
       accent: accent,
@@ -316,7 +426,7 @@ class _ShopScreenState extends State<ShopScreen> {
                   ),
                 ],
                 const Spacer(),
-                if (characterController.ownsPack(pack))
+                if (characterController.ownsPackFully(pack))
                   Text(
                     t.shopPackOwned,
                     style: AppTheme.body.copyWith(
@@ -326,21 +436,12 @@ class _ShopScreenState extends State<ShopScreen> {
                     ),
                   )
                 else
-                  FilledButton(
-                    onPressed: _busy || billingController.isBusy
-                        ? null
-                        : () => _buyPack(pack),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accent,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    child: Text(
-                      t.shopPackBuy(_packPrice(pack)),
-                      style: AppTheme.body.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
+                  Text(
+                    t.sunflowerSeedsPackHint,
+                    style: AppTheme.body.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.muted,
                     ),
                   ),
               ],
@@ -373,6 +474,7 @@ class _ShopScreenState extends State<ShopScreen> {
         membershipController,
         visualStyleController,
         billingController,
+        sunflowerSeedsController,
       ]),
       builder: (context, _) {
         final t = AppStrings.current;
@@ -440,6 +542,33 @@ class _ShopScreenState extends State<ShopScreen> {
                         setState(() => _group = CharacterGroup.special);
                         unawaited(characterController.markPacksSeen());
                       },
+                    ),
+                    const Spacer(),
+                    Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(99),
+                      child: InkWell(
+                        onTap: _busy ? null : _showSeedTopUp,
+                        borderRadius: BorderRadius.circular(99),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SunflowerIcon(size: 24),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${sunflowerSeedsController.balance}',
+                                style: AppTheme.body.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                  color: palette.accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -536,6 +665,94 @@ class _GroupChip extends StatelessWidget {
   }
 }
 
+class _SeedPackTile extends StatelessWidget {
+  const _SeedPackTile({
+    required this.pack,
+    required this.price,
+    required this.accent,
+    required this.highlight,
+    required this.busy,
+    required this.onBuy,
+  });
+
+  final SunflowerSeedPack pack;
+  final String price;
+  final Color accent;
+  final bool highlight;
+  final bool busy;
+  final VoidCallback onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppStrings.current;
+    return Material(
+      color: const Color(0xFFF3F7FD),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: busy ? null : onBuy,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const SunflowerIcon(size: 20),
+                        const SizedBox(width: 6),
+                        Text(
+                          t.sunflowerSeedsPackLabel(pack.amount),
+                          style: AppTheme.body.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            color: accent,
+                          ),
+                        ),
+                        if (highlight) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF5A7A),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              t.sunflowerSeedsBetterDeal,
+                              style: AppTheme.body.copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                price,
+                style: AppTheme.body.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  color: accent,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ShopTile extends StatelessWidget {
   const _ShopTile({
     required this.character,
@@ -546,11 +763,13 @@ class _ShopTile extends StatelessWidget {
     required this.accent,
     required this.onTap,
     required this.onFavorite,
+    this.seedCost,
   });
 
   final AppCharacter character;
   final bool selected;
   final bool locked;
+  final int? seedCost;
   final bool ad;
   final bool favorite;
   final Color accent;
@@ -596,7 +815,7 @@ class _ShopTile extends StatelessWidget {
                   },
                 ),
               ),
-              if (locked)
+              if (locked && seedCost == null)
                 DecoratedBox(
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.72),
@@ -608,6 +827,34 @@ class _ShopTile extends StatelessWidget {
                       AppGlyph.lock,
                       color: accent,
                       size: 18,
+                    ),
+                  ),
+                ),
+              if (locked && seedCost != null)
+                Positioned(
+                  left: 6,
+                  bottom: 6,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFE4ECF7)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SunflowerIcon(size: 14),
+                        const SizedBox(width: 3),
+                        Text(
+                          '$seedCost',
+                          style: AppTheme.body.copyWith(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            color: accent,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

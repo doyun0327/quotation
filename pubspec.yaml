@@ -1,7 +1,7 @@
 name: quotation
 description: "Quotation app"
 publish_to: 'none'
-version: 1.0.22+88
+version: 1.0.22+89
 
 environment:
   sdk: ^3.12.2
@@ -58,6 +58,7 @@ flutter:
     - assets/images/character/christmas/
     - assets/images/character/shareEvent/
     - assets/images/like/
+    - assets/images/shop/
     - assets/images/widgetbackground/
     - assets/images/widget_guide/
     - assets/images/link/

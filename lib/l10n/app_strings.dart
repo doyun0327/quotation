@@ -841,6 +841,43 @@ class AppStrings {
   String get shopUnlocked =>
       _t('캐릭터를 열었어요', 'Character unlocked', 'キャラクターを開放しました');
   String get shopSubscribe => _t('구독하기', 'Subscribe', '登録する');
+  String get sunflowerSeedsTopUp => _t('충전', 'Top up', 'チャージ');
+  String get sunflowerSeedsTopUpTitle =>
+      _t('해씨 충전', 'Top up seeds', '種チャージ');
+  String get sunflowerSeedsOnlySpecial => _t(
+    '해바라기씨는 스페셜 캐릭터 구매에만 쓸 수 있어요',
+    'Sunflower seeds are only for Special characters',
+    'ひまわりの種はスペシャルキャラクターの購入にだけ使えます',
+  );
+  String sunflowerSeedsPackLabel(int amount) =>
+      _t('해바라기씨 $amount개', '$amount sunflower seeds', 'ひまわりの種$amount個');
+  String get sunflowerSeedsBetterDeal =>
+      _t('인기!', 'Popular!', '人気！');
+  String sunflowerSeedsBuyTitle() =>
+      _t('캐릭터 구매', 'Buy character', 'キャラクター購入');
+  String sunflowerSeedsBuyBody(int cost, int balance) => _t(
+    '해바라기씨 $cost개가 필요해요. (보유 $balance개)',
+    'Needs $cost sunflower seeds. (You have $balance)',
+    'ひまわりの種が$cost個必要です。（所持$balance個）',
+  );
+  String get sunflowerSeedsBuyConfirm => _t('구매', 'Buy', '購入');
+  String get sunflowerSeedsInsufficient => _t(
+    '해바라기씨가 부족해요. 충전할까요?',
+    'Not enough sunflower seeds. Top up?',
+    'ひまわりの種が足りません。チャージしますか？',
+  );
+  String get sunflowerSeedsBought =>
+      _t('캐릭터를 열었어요', 'Character unlocked', 'キャラクターを開放しました');
+  String sunflowerSeedsGranted(int amount) => _t(
+    '해바라기씨 $amount개를 충전했어요',
+    'Added $amount sunflower seeds',
+    'ひまわりの種を$amount個チャージしました',
+  );
+  String get sunflowerSeedsPackHint => _t(
+    '캐릭터마다 해바라기씨 2개',
+    '2 sunflower seeds per character',
+    'キャラクターごとにひまわりの種2個',
+  );
   String get friendCharacterTitle =>
       _t('친구 캐릭터', 'Friend character', '友だちキャラクター');
   String get friendCharacterSubtitle => _t(

@@ -6,9 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum CharacterGroup { female, male, special }
 
-/// Seasonal character pack sold once per pack (non-consumable, 900원).
-/// Owned forever: premium and ad unlocks do not open pack characters, and
-/// cancelling the subscription never takes a bought pack away.
+/// Seasonal character pack. Whole-pack IAP still unlocks every character;
+/// individual characters can also be bought with sunflower seeds.
+/// Premium and ad unlocks do not open pack characters.
 class CharacterPack {
   const CharacterPack({
     required this.id,
@@ -192,6 +192,7 @@ class CharacterController extends ChangeNotifier {
   static const _favoritesKey = 'character_favorites';
   static const _ownedPacksKey = 'character_owned_packs';
   static const _seenPacksKey = 'character_seen_packs';
+  static const _seedUnlockedKey = 'character_seed_unlocked';
   static const _inviteSendsKey = 'share_event_invite_sends';
   static const _inviteDoneKey = 'share_event_completed';
 
@@ -208,8 +209,12 @@ class CharacterController extends ChangeNotifier {
   final Set<String> _favorites = {};
   final Set<String> _ownedPacks = {};
   final Set<String> _seenPacks = {};
+  final Set<String> _seedUnlocked = {};
   int _inviteSends = 0;
   bool _inviteEventCompleted = false;
+
+  /// Special-pack characters bought with sunflower seeds (not the whole pack).
+  Set<String> get seedUnlockedIds => Set.unmodifiable(_seedUnlocked);
 
   /// Invite codes sent so far, capped at [shareEventGoal].
   int get inviteSends => _inviteSends.clamp(0, shareEventGoal);
@@ -244,9 +249,12 @@ class CharacterController extends ChangeNotifier {
     if (character.isDefault || character.id == AppCharacter.bul.id) return true;
     // The event character opens only through the share event.
     if (character.id == AppCharacter.shareEvent.id) return shareEventDone;
-    // Pack characters open only by buying the pack (not premium / ads).
+    // Pack characters: whole pack purchase, or one character via sunflower
+    // seeds. Premium and ads never open these.
     final pack = character.pack;
-    if (pack != null) return ownsPack(pack);
+    if (pack != null) {
+      return ownsPack(pack) || _seedUnlocked.contains(character.id);
+    }
     if (membershipController.isPremium) return true;
     return _adUnlocked.contains(character.id);
   }
@@ -258,6 +266,37 @@ class CharacterController extends ChangeNotifier {
       adUnlocksLeft > 0;
 
   bool ownsPack(CharacterPack pack) => _ownedPacks.contains(pack.id);
+
+  /// True when every character in [pack] is usable (pack owned or each
+  /// bought with seeds).
+  bool ownsPackFully(CharacterPack pack) {
+    if (ownsPack(pack)) return true;
+    return pack.characterIds.every(_seedUnlocked.contains);
+  }
+
+  /// Unlocks one special-pack character after sunflower seeds were spent.
+  Future<void> unlockWithSeeds(AppCharacter character) async {
+    if (character.pack == null) return;
+    if (!_seedUnlocked.add(character.id)) return;
+    notifyListeners();
+    await _saveSeedUnlocked();
+  }
+
+  /// Merges seed unlocks from the cloud. Never removes local unlocks.
+  Future<void> addSeedUnlocked(Iterable<String> ids) async {
+    final before = _seedUnlocked.length;
+    for (final id in ids) {
+      if (CharacterPack.forCharacter(id) != null) _seedUnlocked.add(id);
+    }
+    if (_seedUnlocked.length == before) return;
+    notifyListeners();
+    await _saveSeedUnlocked();
+  }
+
+  Future<void> _saveSeedUnlocked() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_seedUnlockedKey, jsonEncode(_seedUnlocked.toList()));
+  }
 
   /// Adds packs the store reports as bought. Never removes one, so a pack
   /// stays owned whatever happens to the subscription.
@@ -311,6 +350,9 @@ class CharacterController extends ChangeNotifier {
     _seenPacks
       ..clear()
       ..addAll(_readIdList(prefs.getString(_seenPacksKey)));
+    _seedUnlocked
+      ..clear()
+      ..addAll(_readIdList(prefs.getString(_seedUnlockedKey)));
     final saved = prefs.getString(_prefsKey);
     if (saved != null) {
       _character = AppCharacter.byId(saved);

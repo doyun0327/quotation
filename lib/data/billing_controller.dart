@@ -7,6 +7,7 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:quotation/config/revenuecat_config.dart';
 import 'package:quotation/data/character_controller.dart';
 import 'package:quotation/data/membership_controller.dart';
+import 'package:quotation/data/sunflower_seeds_controller.dart';
 
 /// Play and App Store product id. Import this into RevenueCat and attach it to [kPremiumEntitlementId].
 const kPremiumMonthlyProductId = 'premium_monthly';
@@ -221,9 +222,13 @@ class BillingController extends ChangeNotifier {
   }
 
   final Map<String, String> _packPrices = {};
+  final Map<String, String> _seedPrices = {};
 
   /// Store price for [pack] (e.g. "₩900"), or null until it has loaded.
   String? packPrice(CharacterPack pack) => _packPrices[pack.productId];
+
+  /// Store price for a sunflower seed pack, or null until loaded.
+  String? seedPrice(SunflowerSeedPack pack) => _seedPrices[pack.productId];
 
   /// Loads pack prices from the store so the special tab can show them.
   Future<void> loadPackPrices() async {
@@ -239,6 +244,68 @@ class BillingController extends ChangeNotifier {
       notifyListeners();
     } catch (error) {
       debugPrint('loadPackPrices: $error');
+    }
+  }
+
+  /// Loads sunflower seed consumable prices for the shop top-up sheet.
+  Future<void> loadSeedPrices() async {
+    if (await _ensureConfigured() != null) return;
+    try {
+      final products = await Purchases.getProducts(
+        [for (final pack in SunflowerSeedPack.all) pack.productId],
+        productCategory: ProductCategory.nonSubscription,
+      );
+      for (final product in products) {
+        _seedPrices[product.identifier] = product.priceString;
+      }
+      notifyListeners();
+    } catch (error) {
+      debugPrint('loadSeedPrices: $error');
+    }
+  }
+
+  /// Buys a sunflower seed consumable and credits [SunflowerSeedsController].
+  /// Returns an error code, or null when granted / cancelled.
+  Future<String?> buySeeds(SunflowerSeedPack pack) async {
+    if (_busy) return null;
+    _busy = true;
+    lastError = null;
+    notifyListeners();
+    try {
+      final setup = await _ensureConfigured();
+      if (setup != null) {
+        lastError = setup;
+        return lastError;
+      }
+      final products = await Purchases.getProducts(
+        [pack.productId],
+        productCategory: ProductCategory.nonSubscription,
+      );
+      StoreProduct? product;
+      for (final p in products) {
+        if (p.identifier == pack.productId) product = p;
+      }
+      if (product == null) {
+        lastError = 'not_found';
+        debugPrint('buySeeds: missing product ${pack.productId}');
+        return lastError;
+      }
+      await Purchases.purchase(PurchaseParams.storeProduct(product));
+      await sunflowerSeedsController.addSeeds(pack.amount);
+      return null;
+    } on PlatformException catch (error) {
+      final code = _purchaseErrorCode(error);
+      if (code == 'canceled' || code == 'pending') return null;
+      lastError = code;
+      debugPrint('buySeeds: ${error.code} ${error.message}');
+      return lastError;
+    } catch (error) {
+      lastError = 'failed';
+      debugPrint('buySeeds: $error');
+      return lastError;
+    } finally {
+      _busy = false;
+      notifyListeners();
     }
   }
 
