@@ -59,7 +59,9 @@ class SettingsScreen extends StatelessWidget {
     final t = AppStrings.current;
     _toast(
       context,
-      code == null ? t.restorePurchasesDone : t.billingError(code),
+      code == null
+          ? t.restorePurchasesDone
+          : t.billingError(code, kind: BillingKind.restore),
     );
   }
 

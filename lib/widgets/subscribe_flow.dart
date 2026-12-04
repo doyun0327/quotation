@@ -44,7 +44,14 @@ Future<bool> runMonthlySubscription(BuildContext context) async {
       return false;
     case SubscribeOutcome.failed:
       messenger?.showSnackBar(
-        SnackBar(content: Text(t.billingError(result.code ?? 'failed'))),
+        SnackBar(
+          content: Text(
+            t.billingError(
+              result.code ?? 'failed',
+              kind: BillingKind.subscription,
+            ),
+          ),
+        ),
       );
       return false;
   }

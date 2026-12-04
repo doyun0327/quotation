@@ -55,8 +55,10 @@ class _ShopScreenState extends State<ShopScreen> {
     unawaited(billingController.loadSeedPrices());
   }
 
-  String _seedPrice(SunflowerSeedPack pack) =>
-      billingController.seedPrice(pack) ?? pack.fallbackPrice;
+  /// The store's price for this country (via RevenueCat), or null until it
+  /// has loaded. Never a made-up price.
+  String? _seedPrice(SunflowerSeedPack pack) =>
+      billingController.seedPrice(pack);
 
   String _packPrice(CharacterPack pack) =>
       billingController.packPrice(pack) ?? '…';
@@ -147,11 +149,11 @@ class _ShopScreenState extends State<ShopScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    t.sunflowerSeedsOnlySpecial,
+                    t.sunflowerSeedsNoSubscription,
                     style: AppTheme.body.copyWith(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.muted,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.ink,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -177,11 +179,23 @@ class _ShopScreenState extends State<ShopScreen> {
 
   Future<void> _buySeedPack(SunflowerSeedPack pack) async {
     final t = AppStrings.current;
-    if (!await suggestSignInBeforePurchase(context) || !mounted) return;
+    // Never start a purchase without the real store price on screen.
+    if (_seedPrice(pack) == null) {
+      unawaited(billingController.loadSeedPrices());
+      _toast(t.billingError('not_found'));
+      return;
+    }
+    if (!await warnSignInForSeeds(context) || !mounted) return;
     setState(() => _busy = true);
     final code = await billingController.buySeeds(pack);
     if (!mounted) return;
     setState(() => _busy = false);
+    // Closed the store sheet without buying: nothing to say.
+    if (code == 'canceled' || code == 'busy') return;
+    if (code == 'pending') {
+      _toast(t.subscribePendingTitle);
+      return;
+    }
     if (code != null) {
       _toast(t.billingError(code));
       return;
@@ -236,8 +250,8 @@ class _ShopScreenState extends State<ShopScreen> {
         ],
       ),
     );
+    // Spending seeds already owned is not a store purchase: no sign-in prompt.
     if (ok != true || !mounted) return;
-    if (!await suggestSignInBeforePurchase(context) || !mounted) return;
     setState(() => _busy = true);
     final code = await sunflowerSeedsController.buyCharacter(character);
     if (!mounted) return;
@@ -366,7 +380,9 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Paw on a character tile: toggle favorite, confirm when it was added.
@@ -376,6 +392,21 @@ class _ShopScreenState extends State<ShopScreen> {
     if (!adding) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     _toast(AppStrings.current.characterFavoriteAdded);
+  }
+
+  /// Favorites first, then the other usable ones, then locked ones; each
+  /// group keeps the order of [pool].
+  static List<AppCharacter> _favoritesFirst(List<AppCharacter> pool) {
+    int rank(AppCharacter character) {
+      if (!characterController.isUsable(character)) return 2;
+      return characterController.isFavorite(character) ? 0 : 1;
+    }
+
+    return [...pool]..sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      if (byRank != 0) return byRank;
+      return pool.indexOf(a).compareTo(pool.indexOf(b));
+    });
   }
 
   Widget _tile(AppCharacter character, String selected, Color accent) {
@@ -420,7 +451,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 characterController.shareEventDone
                     ? t.shopPackOwned
                     : '${characterController.inviteSends}'
-                        '/${CharacterController.shareEventGoal}',
+                          '/${CharacterController.shareEventGoal}',
                 style: AppTheme.body.copyWith(
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
@@ -455,8 +486,10 @@ class _ShopScreenState extends State<ShopScreen> {
                 if (index == 0) ...[
                   const SizedBox(width: 6),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFFF5A7A),
                       borderRadius: BorderRadius.circular(6),
@@ -521,7 +554,7 @@ class _ShopScreenState extends State<ShopScreen> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             children: [
-              for (final character in pack.characters)
+              for (final character in _favoritesFirst(pack.characters))
                 _tile(character, selected, accent),
             ],
           ),
@@ -548,16 +581,7 @@ class _ShopScreenState extends State<ShopScreen> {
         final selected =
             widget.pickForRoomSelectedId ?? characterController.character.id;
         final pool = AppCharacter.inGroup(_group);
-        final characters = [...pool]..sort((a, b) {
-            int rank(AppCharacter character) {
-              if (!characterController.isUsable(character)) return 2;
-              return characterController.isFavorite(character) ? 0 : 1;
-            }
-
-            final byRank = rank(a).compareTo(rank(b));
-            if (byRank != 0) return byRank;
-            return pool.indexOf(a).compareTo(pool.indexOf(b));
-          });
+        final characters = _favoritesFirst(pool);
         return Scaffold(
           backgroundColor: const Color(0xFFF3F7FD),
           appBar: AppBar(
@@ -655,17 +679,18 @@ class _ShopScreenState extends State<ShopScreen> {
                         ),
                       )
                     : GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 1,
-                  ),
-                  itemCount: characters.length,
-                  itemBuilder: (context, index) =>
-                      _tile(characters[index], selected, palette.accent),
-                ),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              mainAxisSpacing: 12,
+                              crossAxisSpacing: 12,
+                              childAspectRatio: 1,
+                            ),
+                        itemCount: characters.length,
+                        itemBuilder: (context, index) =>
+                            _tile(characters[index], selected, palette.accent),
+                      ),
               ),
             ],
           ),
@@ -743,7 +768,9 @@ class _SeedPackTile extends StatelessWidget {
   });
 
   final SunflowerSeedPack pack;
-  final String price;
+
+  /// Store price, or null while it is loading (shown as "…").
+  final String? price;
   final Color accent;
   final bool highlight;
   final bool busy;
@@ -805,7 +832,7 @@ class _SeedPackTile extends StatelessWidget {
                 ),
               ),
               Text(
-                price,
+                price ?? '…',
                 style: AppTheme.body.copyWith(
                   fontSize: 15,
                   fontWeight: FontWeight.w900,
@@ -843,6 +870,15 @@ class _ShopTile extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onFavorite;
 
+  /// Distance of the corner marks (paw, seed price) from the tile edge.
+  static const double _cornerInset = 6;
+
+  /// Height of the paw and of the seed price chip.
+  static const double _cornerSize = 16;
+
+  /// Extra tap area around the paw beyond what is drawn.
+  static const double _pawTapPad = 4;
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -867,8 +903,7 @@ class _ShopTile extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final side = constraints.biggest.shortestSide;
-                    final px = (side *
-                            MediaQuery.devicePixelRatioOf(context))
+                    final px = (side * MediaQuery.devicePixelRatioOf(context))
                         .round()
                         .clamp(1, 720);
                     return Image.asset(
@@ -890,33 +925,32 @@ class _ShopTile extends StatelessWidget {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(6),
-                    child: AppPixelIcon(
-                      AppGlyph.lock,
-                      color: accent,
-                      size: 18,
-                    ),
+                    child: AppPixelIcon(AppGlyph.lock, color: accent, size: 18),
                   ),
                 ),
+              // Seed price (bottom-left) and paw (top-right) mirror each
+              // other: both small and _cornerInset from their corner.
               if (locked && seedCost != null)
                 Positioned(
-                  left: 6,
-                  bottom: 6,
+                  left: _cornerInset,
+                  bottom: _cornerInset,
                   child: Container(
-                    padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
+                    height: _cornerSize,
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFE4ECF7)),
+                      color: Colors.white.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const SunflowerIcon(size: 14),
-                        const SizedBox(width: 3),
+                        const SunflowerIcon(size: 11),
+                        const SizedBox(width: 2),
                         Text(
                           '$seedCost',
                           style: AppTheme.body.copyWith(
-                            fontSize: 11,
+                            fontSize: 10,
+                            height: 1,
                             fontWeight: FontWeight.w900,
                             color: accent,
                           ),
@@ -925,22 +959,21 @@ class _ShopTile extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (onFavorite != null)
+              // Only characters you can use can be favorites.
+              if (onFavorite != null && !locked)
                 Positioned(
-                  top: -2,
-                  right: -2,
+                  top: _cornerInset - _pawTapPad,
+                  right: _cornerInset - _pawTapPad,
                   child: IconButton(
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
+                    // Bigger than the paw so it stays easy to tap.
                     constraints: const BoxConstraints.tightFor(
-                      width: 28,
-                      height: 28,
+                      width: _cornerSize + _pawTapPad * 2,
+                      height: _cornerSize + _pawTapPad * 2,
                     ),
                     onPressed: onFavorite,
-                    icon: HamfootIcon(
-                      size: 22,
-                      active: favorite,
-                    ),
+                    icon: HamfootIcon(size: _cornerSize, active: favorite),
                   ),
                 ),
             ],

@@ -139,6 +139,50 @@ Future<bool> suggestSignInBeforePurchase(BuildContext context) async {
   };
 }
 
+/// Before buying sunflower seeds. Seeds are a consumable: only the account
+/// keeps them, so without one they are gone after deleting the app. Signed
+/// in → true at once. Otherwise "로그인" signs in (true when it worked) and
+/// "로그인 없이 구매" goes on to the purchase (true). Dismissing the dialog
+/// gives up (false). App Review 5.1.1: buying never requires an account.
+Future<bool> warnSignInForSeeds(BuildContext context) async {
+  if (authController.isSignedIn) return true;
+  final t = AppStrings.current;
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: AppColors.background,
+      title: Text(
+        t.seedsLoginTitle,
+        style: AppTheme.body.copyWith(
+          fontSize: 17,
+          fontWeight: FontWeight.w900,
+          color: AppColors.ink,
+        ),
+      ),
+      content: Text(
+        t.seedsLoginBody,
+        style: AppTheme.body.copyWith(fontSize: 14, color: AppColors.ink),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop('skip'),
+          child: Text(t.purchaseLoginSkip),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop('login'),
+          child: Text(t.login),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted) return false;
+  return switch (choice) {
+    'skip' => true,
+    'login' => showSignInFlow(context),
+    _ => false,
+  };
+}
+
 Future<bool> _signInWithGoogle(BuildContext context) async {
   final t = AppStrings.current;
   final ok = await authController.signIn();

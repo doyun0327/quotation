@@ -119,9 +119,9 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
   AppLifecycleListener? _noticeLife;
   ScaffoldMessengerState? _messenger;
 
-  /// "Applied to home" notice from the last 홈에 적용. Shown once this screen
-  /// has closed, so it stays its 3 seconds on the room screen.
-  SnackBar? _homeNotice;
+  /// "적용" saved everything and is closing the editor: the leave-save on
+  /// pop would only repeat the same save and widget redraw.
+  bool _applied = false;
 
   // First-time tutorial (4 coach marks, then the "홈에 적용" pointer).
   static const _coachDoneKey = 'decorate_coach_done_v1';
@@ -630,6 +630,70 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
     }
   }
 
+  /// "적용" after the local save: redraws the home widgets and offers to add
+  /// one, then shows the result notice. Runs after the editor has closed, so
+  /// it uses nothing from the State; [messenger] is the app's.
+  static Future<void> _updateHomeWidgetInBackground({
+    required String roomId,
+    required String? previousRoomId,
+    required bool toast,
+    required bool offerAdd,
+    required ScaffoldMessengerState messenger,
+  }) async {
+    TogetherPinResult pin;
+    try {
+      pin = await HomeWidgetSync.syncAndOfferPinTogetherWidget(
+        roomId: roomId,
+        previousRoomId: previousRoomId,
+      );
+    } catch (e) {
+      debugPrint('updateHomeWidgetInBackground: $e');
+      return;
+    }
+    // The launcher may still list a widget the user already removed, so
+    // "already on home" offers an add button instead of assuming it.
+    final onHome = pin == TogetherPinResult.alreadyOnHome;
+    if (!(toast || onHome) || !messenger.mounted) return;
+    final t = AppStrings.current;
+    // Galaxy gets the add button (its launcher can lose the widget);
+    // iPhone and other phones just get the confirmation.
+    final notice = SnackBar(
+      // Always two lines on any screen width: each line keeps its own
+      // break and shrinks to fit instead of wrapping to a third.
+      content: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          offerAdd ? t.togetherWidgetOnHomeBody : t.togetherWidgetOnHomeShort,
+          maxLines: 2,
+          softWrap: false,
+        ),
+      ),
+      duration: const Duration(seconds: 3),
+      // A snackbar with an action stays until tapped unless told not to.
+      persist: false,
+      action: offerAdd
+          ? SnackBarAction(
+              label: t.togetherWidgetOnHomeAdd,
+              onPressed: () {
+                // The add-widget sheet takes over; the notice is done.
+                messenger.hideCurrentSnackBar();
+                unawaited(
+                  HomeWidgetSync.syncAndOfferPinTogetherWidget(
+                    roomId: roomId,
+                    force: true,
+                  ),
+                );
+              },
+            )
+          : null,
+    );
+    // Only the latest notice, never a queue of repeats.
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(notice);
+  }
+
   Future<void> _loadExportLabel() async {
     final samsung = await TogetherGuide.isSamsung();
     final exported = await TogetherGuide.hasExportedWidget();
@@ -703,58 +767,21 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       );
       final previousRoom = ddayController.widgetDday?.id;
       await ddayController.applyRoomToHomeWidget(widget.roomId);
-      final pin = await HomeWidgetSync.syncAndOfferPinTogetherWidget(
-        roomId: widget.roomId,
-        previousRoomId: previousRoom,
-      );
       if (_samsung && !_widgetExported) {
-        await TogetherGuide.markExportedWidget();
         _widgetExported = true;
+        unawaited(TogetherGuide.markExportedWidget());
       }
-      // The launcher may still list a widget the user already removed, so
-      // "already on home" offers an add button instead of assuming it.
-      final onHome = pin == TogetherPinResult.alreadyOnHome;
-      if ((toast || onHome) && mounted) {
-        final t = AppStrings.current;
-        // Galaxy gets the add button (its launcher can lose the widget);
-        // iPhone and other phones just get the confirmation.
-        final offerAdd = _samsung;
-        final messenger = ScaffoldMessenger.of(context);
-        final roomId = widget.roomId;
-        _homeNotice = SnackBar(
-          // Always two lines on any screen width: each line keeps its own
-          // break and shrinks to fit instead of wrapping to a third.
-          content: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              offerAdd
-                  ? t.togetherWidgetOnHomeBody
-                  : t.togetherWidgetOnHomeShort,
-              maxLines: 2,
-              softWrap: false,
-            ),
-          ),
-          duration: const Duration(seconds: 3),
-          // A snackbar with an action stays until tapped unless told not to.
-          persist: false,
-          action: offerAdd
-              ? SnackBarAction(
-                  label: t.togetherWidgetOnHomeAdd,
-                  onPressed: () {
-                    // The add-widget sheet takes over; the notice is done.
-                    messenger.hideCurrentSnackBar();
-                    unawaited(
-                      HomeWidgetSync.syncAndOfferPinTogetherWidget(
-                        roomId: roomId,
-                        force: true,
-                      ),
-                    );
-                  },
-                )
-              : null,
-        );
-      }
+      // The look is saved on this phone now. Redrawing the widget images
+      // (every room) is the slow part, so it runs after the editor closes.
+      unawaited(
+        _updateHomeWidgetInBackground(
+          roomId: widget.roomId,
+          previousRoomId: previousRoom,
+          toast: toast,
+          offerAdd: _samsung,
+          messenger: messenger,
+        ),
+      );
       return;
     }
     await HomeWidgetSync.syncDday();
@@ -1869,17 +1896,10 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       await prefs.setBool(_applyGuidePendingKey, false);
       if (!mounted) return;
     }
-    final notice = _homeNotice;
-    _homeNotice = null;
-    final messenger = ScaffoldMessenger.of(context);
-    await Navigator.of(context).maybePop();
-    // On the room screen now: only the latest
-    // notice, never a queue of repeats.
-    if (notice != null) {
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(notice);
-    }
+    // Everything is saved already: closing must not save and redraw again.
+    _applied = true;
+    final popped = await Navigator.of(context).maybePop();
+    if (!popped) _applied = false;
   }
 
   /// First open after install: walk through the four basics once.
@@ -1988,7 +2008,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       context,
       PopScope(
         onPopInvokedWithResult: (didPop, _) {
-          if (didPop) unawaited(_saveLocallyOnLeave());
+          if (didPop && !_applied) unawaited(_saveLocallyOnLeave());
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,

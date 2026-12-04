@@ -94,10 +94,20 @@ class AppCharacter {
     assetPath: 'assets/images/character/woman/character (1).png',
   );
 
-  /// Female shop display order (stable character ids). Files are renamed to
-  /// `character (1).png` … matching this list; c62/c11 were removed earlier.
-  static const femaleShopOrder = <int>[
+  /// Female art files: `character (n).png` is the n-th id here. Keep this list
+  /// as is and add new ids at the end; change the order people see in
+  /// [femaleShopOrder] instead. c62/c11 were removed earlier.
+  static const _femaleFileOrder = <int>[
     76, 71, 72, 73, 74, 75, 1, 77, 65, 78, 3, 64, 6, 5, 4, 2, 13, 7, 8, 9, 10, 12,
+    14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+    36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
+    58, 59, 60, 61, 63, 66, 67, 68, 69, 70,
+    79,
+  ];
+
+  /// Female shop display order (stable character ids).
+  static const femaleShopOrder = <int>[
+    76, 71, 79, 72, 73, 74, 75, 1, 77, 65, 78, 3, 64, 6, 5, 4, 2, 13, 7, 8, 9, 10, 12,
     14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
     36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
     58, 59, 60, 61, 63, 66, 67, 68, 69, 70,
@@ -113,6 +123,7 @@ class AppCharacter {
     18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
     29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
     47,
+    48,
   ];
 
   /// Male character everyone can use from the start, like [basic].
@@ -120,7 +131,7 @@ class AppCharacter {
 
   /// Male shop display order (stable character ids).
   static const maleShopOrder = <int>[
-    47, 40, 39, 41, 42, 43, 44, 45, 46,
+    47, 40, 39, 48, 41, 42, 43, 44, 45, 46,
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
     18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
     29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
@@ -131,8 +142,8 @@ class AppCharacter {
     for (var i = 0; i < femaleShopOrder.length; i++)
       AppCharacter(
         id: 'c${femaleShopOrder[i]}',
-        assetPath:
-            'assets/images/character/woman/character (${i + 1}).png',
+        assetPath: 'assets/images/character/woman/character '
+            '(${_femaleFileOrder.indexOf(femaleShopOrder[i]) + 1}).png',
         // Pack characters keep their ids so existing picks still resolve.
         group: CharacterPack.forCharacter('c${femaleShopOrder[i]}') == null
             ? CharacterGroup.female

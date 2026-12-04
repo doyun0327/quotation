@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 
 /** Shared drawables/bitmaps for the D-Day home widget. */
 object DdayWidgetVisuals {
-  // Same order as Flutter [AppCharacter.femaleShopOrder] → character (n).png.
+  // Same as Flutter [AppCharacter._femaleFileOrder] → character (n).png.
   private val femaleFileIndex = mapOf(
     76 to 1, 71 to 2, 72 to 3, 73 to 4, 74 to 5, 75 to 6, 1 to 7, 77 to 8,
     65 to 9, 78 to 10, 3 to 11, 64 to 12, 6 to 13, 5 to 14, 4 to 15, 2 to 16,
@@ -37,6 +37,7 @@ object DdayWidgetVisuals {
     48 to 57, 49 to 58, 50 to 59, 51 to 60, 52 to 61, 53 to 62, 54 to 63, 55 to 64,
     56 to 65, 57 to 66, 58 to 67, 59 to 68, 60 to 69, 61 to 70, 63 to 71, 66 to 72,
     67 to 73, 68 to 74, 69 to 75, 70 to 76,
+    79 to 77,
   )
 
   // Same as Flutter [AppCharacter._maleFileOrder] → character (n).png.
@@ -48,6 +49,7 @@ object DdayWidgetVisuals {
     26 to 33, 27 to 34, 29 to 35, 30 to 36, 31 to 37, 32 to 38, 33 to 39, 34 to 40,
     35 to 41, 36 to 42, 37 to 43, 38 to 44, 39 to 45,
     47 to 46,
+    48 to 47,
   )
 
   fun drawableFor(characterId: String): Int {

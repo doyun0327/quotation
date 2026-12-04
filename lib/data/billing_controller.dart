@@ -265,9 +265,11 @@ class BillingController extends ChangeNotifier {
   }
 
   /// Buys a sunflower seed consumable and credits [SunflowerSeedsController].
-  /// Returns an error code, or null when granted / cancelled.
+  /// Returns null only when the seeds were added. Otherwise a code:
+  /// `canceled`, `pending` or `busy` (nothing bought, no error to show), or
+  /// an error code for [AppStrings.billingError].
   Future<String?> buySeeds(SunflowerSeedPack pack) async {
-    if (_busy) return null;
+    if (_busy) return 'busy';
     _busy = true;
     lastError = null;
     notifyListeners();
@@ -290,12 +292,20 @@ class BillingController extends ChangeNotifier {
         debugPrint('buySeeds: missing product ${pack.productId}');
         return lastError;
       }
-      await Purchases.purchase(PurchaseParams.storeProduct(product));
-      await sunflowerSeedsController.addSeeds(pack.amount);
+      final result = await Purchases.purchase(
+        PurchaseParams.storeProduct(product),
+      );
+      // Counted by transaction id: the store's own update ([_apply]) may
+      // bring the same purchase too, and it still lands only once.
+      await sunflowerSeedsController.creditStoreTransactions([
+        result.storeTransaction,
+      ], justBought: true);
       return null;
     } on PlatformException catch (error) {
       final code = _purchaseErrorCode(error);
-      if (code == 'canceled' || code == 'pending') return null;
+      // Not errors to show, but not a purchase either: the caller must not
+      // say seeds were added.
+      if (code == 'canceled' || code == 'pending') return code;
       lastError = code;
       debugPrint('buySeeds: ${error.code} ${error.message}');
       return lastError;
@@ -590,8 +600,17 @@ class BillingController extends ChangeNotifier {
             info.entitlements.active.containsKey('pack_${pack.id}'))
           pack.id,
     ]));
+    // Seed purchases not counted yet: the app closed right after paying, or
+    // a pending payment was approved later.
+    unawaited(
+      sunflowerSeedsController.creditStoreTransactions(
+        info.nonSubscriptionTransactions,
+      ),
+    );
   }
 
+  /// Store/RevenueCat error → a code [AppStrings.billingError] has a message
+  /// for, so each cause tells the person what went wrong.
   String _purchaseErrorCode(PlatformException error) {
     try {
       switch (PurchasesErrorHelper.getErrorCode(error)) {
@@ -602,9 +621,31 @@ class BillingController extends ChangeNotifier {
         case PurchasesErrorCode.productAlreadyPurchasedError:
           return 'already';
         case PurchasesErrorCode.storeProblemError:
+          return 'store_problem';
         case PurchasesErrorCode.purchaseNotAllowedError:
+          return 'not_allowed';
+        case PurchasesErrorCode.purchaseInvalidError:
+          return 'payment_invalid';
+        case PurchasesErrorCode.networkError:
         case PurchasesErrorCode.offlineConnectionError:
-          return 'unavailable';
+        case PurchasesErrorCode.productRequestTimeout:
+        case PurchasesErrorCode.apiEndpointBlocked:
+          return 'network';
+        case PurchasesErrorCode.operationAlreadyInProgressError:
+          return 'in_progress';
+        case PurchasesErrorCode.ineligibleError:
+          return 'ineligible';
+        case PurchasesErrorCode.receiptAlreadyInUseError:
+        case PurchasesErrorCode.receiptInUseByOtherSubscriberError:
+        case PurchasesErrorCode.purchaseBelongsToOtherUser:
+          return 'other_account';
+        case PurchasesErrorCode.invalidReceiptError:
+        case PurchasesErrorCode.missingReceiptFileError:
+        case PurchasesErrorCode.signatureVerificationFailed:
+        case PurchasesErrorCode.unexpectedBackendResponseError:
+        case PurchasesErrorCode.unknownBackendError:
+        case PurchasesErrorCode.customerInfoError:
+          return 'verify_failed';
         case PurchasesErrorCode.productNotAvailableForPurchaseError:
         case PurchasesErrorCode.configurationError:
           return 'not_found';

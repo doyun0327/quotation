@@ -4,6 +4,9 @@ import 'package:quotation/data/together_bubble.dart';
 import 'package:quotation/data/widget_fonts.dart';
 import 'package:quotation/l10n/locale_controller.dart';
 
+/// What was being paid for, for [AppStrings.billingError]'s fallback text.
+enum BillingKind { purchase, subscription, restore }
+
 class AppStrings {
   const AppStrings(this.language);
 
@@ -844,10 +847,10 @@ class AppStrings {
   String get sunflowerSeedsTopUp => _t('충전', 'Top up', 'チャージ');
   String get sunflowerSeedsTopUpTitle =>
       _t('해씨 충전', 'Top up seeds', '種チャージ');
-  String get sunflowerSeedsOnlySpecial => _t(
-    '해바라기씨는 스페셜 캐릭터 구매에만 쓸 수 있어요',
-    'Sunflower seeds are only for Special characters',
-    'ひまわりの種はスペシャルキャラクターの購入にだけ使えます',
+  String get sunflowerSeedsNoSubscription => _t(
+    '구독하지 않아도 해씨로 캐릭터를 구매할 수 있어요!',
+    'No subscription needed: buy characters with seeds!',
+    'サブスクなしでも種でキャラクターを購入できます！',
   );
   String sunflowerSeedsPackLabel(int amount) =>
       _t('해바라기씨 $amount개', '$amount sunflower seeds', 'ひまわりの種$amount個');
@@ -1024,6 +1027,13 @@ class AppStrings {
     'You can buy without signing in. Signing in lets you use your purchase after reinstalling or on your other devices, and you can sign in later from Settings at any time.',
     'ログインしなくても購入できます。ログインすると、再インストール後や他の端末でも購入内容を引き継げます。あとから設定でいつでもログインできます。',
   );
+  String get seedsLoginTitle =>
+      _t('로그인하고 충전하는 걸 추천해요', 'Sign in before topping up', 'ログインしてのチャージがおすすめです');
+  String get seedsLoginBody => _t(
+    '로그인하지 않으면 앱을 삭제할 때 해씨가 사라져요.',
+    'Without signing in, your seeds are lost when you delete the app.',
+    'ログインしないと、アプリを削除したときに種が消えてしまいます。',
+  );
   String get purchaseLoginSkip =>
       _t('로그인 없이 구매', 'Continue without signing in', 'ログインせずに購入');
   String get appleLoginSuccess =>
@@ -1106,8 +1116,70 @@ class AppStrings {
     'Premium opens automatically once your payment method approves it.',
     'お支払い方法の承認が終わると、自動でプレミアムが開放されます。',
   );
-  String billingError(String code) {
+  /// Message for a billing error code (see BillingController). [kind] only
+  /// picks the wording when the cause is unknown.
+  String billingError(String code, {BillingKind kind = BillingKind.purchase}) {
     switch (code) {
+      case 'network':
+        return _t(
+          '인터넷 연결을 확인하고 다시 시도해 주세요',
+          'Check your internet connection and try again',
+          'インターネット接続を確認して、もう一度お試しください',
+        );
+      case 'store_problem':
+        return defaultTargetPlatform == TargetPlatform.iOS
+            ? _t(
+                'App Store에 일시적인 문제가 있어요. 잠시 후 다시 시도해 주세요',
+                'The App Store is having a problem. Please try again later',
+                'App Storeで一時的な問題が発生しています。しばらくしてからもう一度お試しください',
+              )
+            : _t(
+                'Play 스토어에 일시적인 문제가 있어요. 잠시 후 다시 시도해 주세요',
+                'The Play Store is having a problem. Please try again later',
+                'Playストアで一時的な問題が発生しています。しばらくしてからもう一度お試しください',
+              );
+      case 'not_allowed':
+        return _t(
+          '이 기기에서는 결제가 허용되지 않아요. 결제 제한(자녀 보호 등) 설정을 확인해 주세요',
+          'Purchases are not allowed on this device. Check purchase restrictions (such as parental controls)',
+          'この端末では購入が許可されていません。購入制限（ペアレンタルコントロールなど）を確認してください',
+        );
+      case 'payment_invalid':
+        return _t(
+          '결제 수단을 사용할 수 없어요. 카드나 결제 정보를 확인해 주세요',
+          'Your payment method could not be used. Check your card or payment details',
+          'お支払い方法を利用できません。カードや決済情報を確認してください',
+        );
+      case 'in_progress':
+        return _t(
+          '이미 결제가 진행 중이에요. 잠시 후 다시 시도해 주세요',
+          'A purchase is already in progress. Please try again shortly',
+          'すでに決済を処理中です。しばらくしてからもう一度お試しください',
+        );
+      case 'ineligible':
+        return _t(
+          '이 계정으로는 구매할 수 없는 상품이에요',
+          'This account cannot buy this item',
+          'このアカウントでは購入できない商品です',
+        );
+      case 'other_account':
+        return _t(
+          '다른 계정에서 구매한 내역이에요. 구매했던 계정으로 로그인해 주세요',
+          'This was bought on another account. Sign in with the account you bought it on',
+          '別のアカウントで購入された内容です。購入したアカウントでログインしてください',
+        );
+      case 'verify_failed':
+        return _t(
+          '결제를 확인하지 못했어요. 잠시 후 다시 시도해 주세요',
+          'Could not confirm the payment. Please try again later',
+          '決済を確認できませんでした。しばらくしてからもう一度お試しください',
+        );
+      case 'already':
+        return _t(
+          '이미 구매한 상품이에요',
+          'You already bought this',
+          'すでに購入済みの商品です',
+        );
       case 'missing_key':
         return _t(
           '지금은 결제를 사용할 수 없어요. 잠시 후 다시 시도해 주세요',
@@ -1135,11 +1207,23 @@ class AppStrings {
           '商品情報を読み込めませんでした。しばらくしてからもう一度お試しください',
         );
       default:
-        return _t(
-          '구독을 시작하지 못했어요',
-          'Could not start the subscription',
-          '登録を開始できませんでした',
-        );
+        return switch (kind) {
+          BillingKind.subscription => _t(
+            '구독을 시작하지 못했어요',
+            'Could not start the subscription',
+            '登録を開始できませんでした',
+          ),
+          BillingKind.restore => _t(
+            '구매 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요',
+            'Could not load your purchases. Please try again later',
+            '購入履歴を読み込めませんでした。しばらくしてからもう一度お試しください',
+          ),
+          BillingKind.purchase => _t(
+            '결제를 완료하지 못했어요. 잠시 후 다시 시도해 주세요',
+            'Could not complete the purchase. Please try again later',
+            '決済を完了できませんでした。しばらくしてからもう一度お試しください',
+          ),
+        };
     }
   }
 

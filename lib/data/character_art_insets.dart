@@ -126,6 +126,7 @@ class CharacterArtInsets {
     'character (74).png': CharacterArtInsets(1.0000, 0.273, 0.271, 0.073, 0.051),
     'character (75).png': CharacterArtInsets(1.0000, 0.274, 0.274, 0.072, 0.053),
     'character (76).png': CharacterArtInsets(1.0000, 0.253, 0.219, 0.054, 0.032),
+    'character (77).png': CharacterArtInsets(1.0000, 0.244, 0.250, 0.219, 0.131),
     // man/ (looked up as 'man/<file>'; some names repeat woman files)
     'man/character (1).png': CharacterArtInsets(1.0000, 0.279, 0.281, 0.219, 0.123),
     'man/character (10).png': CharacterArtInsets(1.0210, 0.233, 0.238, 0.098, 0.050),
@@ -168,6 +169,7 @@ class CharacterArtInsets {
     'man/character (44).png': CharacterArtInsets(1.0000, 0.269, 0.274, 0.105, 0.071),
     'man/character (45).png': CharacterArtInsets(1.0000, 0.250, 0.251, 0.209, 0.129),
     'man/character (46).png': CharacterArtInsets(1.0000, 0.277, 0.278, 0.209, 0.129),
+    'man/character (47).png': CharacterArtInsets(1.0000, 0.256, 0.263, 0.219, 0.131),
     'man/character (5).png': CharacterArtInsets(1.0000, 0.278, 0.277, 0.222, 0.119),
     'man/character (6).png': CharacterArtInsets(1.0000, 0.275, 0.251, 0.220, 0.122),
     'man/character (7).png': CharacterArtInsets(1.0000, 0.278, 0.280, 0.220, 0.122),
