@@ -841,6 +841,22 @@ class AppStrings {
     'Could not load the ad. Try again shortly.',
     '広告を読み込めませんでした。しばらくしてからもう一度お試しください。',
   );
+  /// Seed unlock sheet: the one button, after the seed icon.
+  String shopSeedsOpenButton(int cost) =>
+      _t('$cost로 열기', 'Open for $cost', '$cost個で開ける');
+  /// Top-up opened from a locked character.
+  String shopSeedsOpenHint(int cost) => _t(
+    '이 캐릭터는 해씨 $cost개면 열려요',
+    'This character opens with $cost sunflower seeds',
+    'このキャラクターはひまわりの種$cost個で開きます',
+  );
+  String get shopPremiumAllFree => _t(
+    '구독하면 기본 캐릭터가 모두 열려요 ›',
+    'Subscribe to open every standard character ›',
+    '登録すると基本キャラクターがすべて使えます ›',
+  );
+  /// Corner mark on a locked tile a free video can open.
+  String get shopAdBadge => _t('영상', 'Video', '動画');
   String get shopAdLoading => _t(
     '영상을 불러오는 중이에요…',
     'Loading the video…',

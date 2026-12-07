@@ -267,8 +267,17 @@ class CharacterController extends ChangeNotifier {
       return ownsPack(pack) || _seedUnlocked.contains(character.id);
     }
     if (membershipController.isPremium) return true;
-    return _adUnlocked.contains(character.id);
+    return _adUnlocked.contains(character.id) ||
+        _seedUnlocked.contains(character.id);
   }
+
+  /// Sunflower seeds open a special-pack character any time, and a standard
+  /// one once the free video unlocks are used up.
+  bool canUnlockWithSeeds(AppCharacter character) =>
+      character.id != AppCharacter.shareEvent.id &&
+      !character.isDefault &&
+      !isUsable(character) &&
+      (character.pack != null || adUnlocksLeft <= 0);
 
   bool canUnlockWithAd(AppCharacter character) =>
       character.pack == null &&
@@ -285,9 +294,9 @@ class CharacterController extends ChangeNotifier {
     return pack.characterIds.every(_seedUnlocked.contains);
   }
 
-  /// Unlocks one special-pack character after sunflower seeds were spent.
+  /// Unlocks one character after sunflower seeds were spent.
   Future<void> unlockWithSeeds(AppCharacter character) async {
-    if (character.pack == null) return;
+    if (character.id == AppCharacter.shareEvent.id) return;
     if (!_seedUnlocked.add(character.id)) return;
     notifyListeners();
     await _saveSeedUnlocked();
@@ -297,7 +306,9 @@ class CharacterController extends ChangeNotifier {
   Future<void> addSeedUnlocked(Iterable<String> ids) async {
     final before = _seedUnlocked.length;
     for (final id in ids) {
-      if (CharacterPack.forCharacter(id) != null) _seedUnlocked.add(id);
+      if (id.isNotEmpty && id != AppCharacter.shareEvent.id) {
+        _seedUnlocked.add(id);
+      }
     }
     if (_seedUnlocked.length == before) return;
     notifyListeners();

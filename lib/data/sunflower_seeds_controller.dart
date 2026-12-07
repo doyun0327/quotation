@@ -193,11 +193,14 @@ class SunflowerSeedsController extends ChangeNotifier {
     return added;
   }
 
-  /// Spends [costPerCharacter] seeds to unlock a special-pack character.
+  /// Spends [costPerCharacter] seeds to unlock a character: a special-pack
+  /// one, or a standard one once the free video unlocks are used up.
   /// Returns an error code: `not_special`, `owned`, `insufficient`, or null.
   Future<String?> buyCharacter(AppCharacter character) async {
-    if (character.pack == null) return 'not_special';
     if (characterController.isUsable(character)) return 'owned';
+    if (!characterController.canUnlockWithSeeds(character)) {
+      return 'not_special';
+    }
     await load();
 
     final uid = _cloudUid;

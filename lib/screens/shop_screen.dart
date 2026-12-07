@@ -105,10 +105,81 @@ class _ShopScreenState extends State<ShopScreen> {
     if (characterController.ownsPack(pack)) _toast(t.shopPackBought(name));
   }
 
-  Future<void> _showSeedTopUp() async {
+  /// The character and one button that spends [cost] seeds on it.
+  /// Returns 'seeds', 'premium' (the small subscription line), or null.
+  Future<String?> _showSeedUnlockSheet(AppCharacter character, int cost) {
+    return showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        final t = AppStrings.current;
+        final accent = context.palette.accent;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            24,
+            0,
+            24,
+            16 + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 132,
+                child: Image.asset(
+                  character.assetPath,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none,
+                  isAntiAlias: false,
+                ),
+              ),
+              const SizedBox(height: 18),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                onPressed: () => Navigator.pop(context, 'seeds'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SunflowerIcon(size: 20),
+                    const SizedBox(width: 6),
+                    Text(
+                      t.shopSeedsOpenButton(cost),
+                      style: AppTheme.body.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (character.pack == null)
+                _PremiumLine(onTap: () => Navigator.pop(context, 'premium')),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// [forCharacter]: opened from a locked character, so the sheet says what
+  /// the seeds are for. Returns 'premium' when its subscription line was
+  /// tapped.
+  Future<String?> _showSeedTopUp({AppCharacter? forCharacter}) async {
     unawaited(billingController.loadSeedPrices());
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
+    if (!mounted) return null;
+    return showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       backgroundColor: Colors.white,
@@ -148,7 +219,11 @@ class _ShopScreenState extends State<ShopScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    t.sunflowerSeedsNoSubscription,
+                    forCharacter == null
+                        ? t.sunflowerSeedsNoSubscription
+                        : t.shopSeedsOpenHint(
+                            SunflowerSeedsController.costPerCharacter,
+                          ),
                     style: AppTheme.body.copyWith(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
@@ -167,6 +242,10 @@ class _ShopScreenState extends State<ShopScreen> {
                     ),
                     const SizedBox(height: 10),
                   ],
+                  if (forCharacter != null && forCharacter.pack == null)
+                    _PremiumLine(
+                      onTap: () => Navigator.pop(context, 'premium'),
+                    ),
                 ],
               ),
             );
@@ -203,60 +282,46 @@ class _ShopScreenState extends State<ShopScreen> {
     if (Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 
-  /// Buys one special-pack character with sunflower seeds.
+  /// Buys one character with sunflower seeds: a special-pack one, or a
+  /// standard one once the free videos are used. One action at a time:
+  /// with enough seeds a sheet with the character and one button; without,
+  /// straight to the top-up. A standard character also gets one small line
+  /// about the subscription, which opens all of them.
   Future<void> _buyWithSeeds(AppCharacter character) async {
-    final t = AppStrings.current;
     final cost = SunflowerSeedsController.costPerCharacter;
-    final balance = sunflowerSeedsController.balance;
-    if (balance < cost) {
-      final topUp = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(t.sunflowerSeedsBuyTitle(), style: AppTheme.body),
-          content: Text(t.sunflowerSeedsInsufficient, style: AppTheme.body),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(t.togetherCheerCancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(t.sunflowerSeedsTopUp),
-            ),
-          ],
-        ),
-      );
-      if (topUp == true && mounted) await _showSeedTopUp();
+    if (sunflowerSeedsController.balance < cost) {
+      final choice = await _showSeedTopUp(forCharacter: character);
+      if (!mounted) return;
+      if (choice == 'premium') {
+        await _offerPremium(character);
+        return;
+      }
+      // Topped up enough: carry on to the same one-button sheet.
+      if (sunflowerSeedsController.balance >= cost &&
+          !characterController.isUsable(character)) {
+        await _buyWithSeeds(character);
+      }
       return;
     }
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(t.sunflowerSeedsBuyTitle(), style: AppTheme.body),
-        content: Text(
-          t.sunflowerSeedsBuyBody(cost, balance),
-          style: AppTheme.body,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(t.togetherCheerCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(t.sunflowerSeedsBuyConfirm),
-          ),
-        ],
-      ),
-    );
+    final choice = await _showSeedUnlockSheet(character, cost);
+    if (!mounted) return;
+    if (choice == 'premium') {
+      await _offerPremium(character);
+      return;
+    }
     // Spending seeds already owned is not a store purchase: no sign-in prompt.
-    if (ok != true || !mounted) return;
+    if (choice != 'seeds') return;
     setState(() => _busy = true);
     final code = await sunflowerSeedsController.buyCharacter(character);
     if (!mounted) return;
     setState(() => _busy = false);
     if (code == 'insufficient') {
-      await _showSeedTopUp();
+      // Another phone spent them meanwhile: take the account's balance,
+      // then the same path as too few seeds.
+      await sunflowerSeedsController.sync();
+      if (!mounted) return;
+      final choice = await _showSeedTopUp(forCharacter: character);
+      if (choice == 'premium' && mounted) await _offerPremium(character);
       return;
     }
     if (code == 'owned') {
@@ -264,7 +329,7 @@ class _ShopScreenState extends State<ShopScreen> {
       return;
     }
     if (code != null) return;
-    _toast(t.sunflowerSeedsBought);
+    _toast(AppStrings.current.sunflowerSeedsBought);
     await _select(character);
   }
 
@@ -339,6 +404,11 @@ class _ShopScreenState extends State<ShopScreen> {
       }
       await _select(character);
       if (mounted) _toast(t.shopUnlocked);
+      return;
+    }
+    // Free videos used up: a standard character costs seeds too.
+    if (characterController.canUnlockWithSeeds(character)) {
+      await _buyWithSeeds(character);
       return;
     }
 
@@ -470,7 +540,9 @@ class _ShopScreenState extends State<ShopScreen> {
 
   Widget _tile(AppCharacter character, String selected, Color accent) {
     final usable = characterController.isUsable(character);
-    final seedLocked = !usable && character.pack != null;
+    // The corner says how to open it before a tap: a free video while
+    // those last, then seeds (special packs always take seeds).
+    final seedLocked = characterController.canUnlockWithSeeds(character);
     return _ShopTile(
       character: character,
       selected: selected == character.id,
@@ -976,7 +1048,7 @@ class _ShopTile extends StatelessWidget {
                   },
                 ),
               ),
-              if (locked && seedCost == null)
+              if (locked && seedCost == null && !ad)
                 DecoratedBox(
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.72),
@@ -1018,6 +1090,35 @@ class _ShopTile extends StatelessWidget {
                     ),
                   ),
                 ),
+              // A free video opens it: same corner and size as the seed price.
+              if (locked && ad)
+                Positioned(
+                  left: _cornerInset,
+                  bottom: _cornerInset,
+                  child: Container(
+                    height: _cornerSize,
+                    padding: const EdgeInsets.only(left: 1, right: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.play_arrow_rounded, size: 13, color: accent),
+                        Text(
+                          AppStrings.current.shopAdBadge,
+                          style: AppTheme.body.copyWith(
+                            fontSize: 10,
+                            height: 1,
+                            fontWeight: FontWeight.w900,
+                            color: accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               // Only characters you can use can be favorites.
               if (onFavorite != null && !locked)
                 Positioned(
@@ -1036,6 +1137,33 @@ class _ShopTile extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One quiet line under a seed action: the subscription opens every
+/// standard character, for anyone who would rather not count seeds.
+class _PremiumLine extends StatelessWidget {
+  const _PremiumLine({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+        child: Text(
+          AppStrings.current.shopPremiumAllFree,
+          style: AppTheme.body.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: AppColors.muted,
           ),
         ),
       ),
