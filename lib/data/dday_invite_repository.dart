@@ -119,11 +119,15 @@ class DdayInviteRepository {
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 
-    // Single-field query so this works before a composite index is built.
+    // This room's codes only. Looking through "any 40 of my invites" missed
+    // the room's code once a host had more than 40 (they stay after a room
+    // is gone), and then made a second code for the same room. Two equality
+    // filters need no composite index (the friend lookup below does the same).
     final existing = await _db
         .collection('dday_invites')
         .where('hostUid', isEqualTo: uid)
-        .limit(40)
+        .where('ddayId', isEqualTo: ddayId)
+        .limit(10)
         .get();
     for (final doc in existing.docs) {
       final data = doc.data();
@@ -435,7 +439,8 @@ class DdayInviteRepository {
     final snaps = await _db
         .collection('dday_invites')
         .where('hostUid', isEqualTo: uid)
-        .limit(40)
+        .where('ddayId', isEqualTo: ddayId)
+        .limit(10)
         .get();
     for (final doc in snaps.docs) {
       final data = doc.data();

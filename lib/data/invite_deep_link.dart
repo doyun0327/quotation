@@ -59,8 +59,10 @@ class InviteDeepLink {
         // hasStrings does not show iOS's paste prompt; getData does.
         if (!await Clipboard.hasStrings()) return;
         final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+        // The page's old wording ("Dearly") and the app's new name both
+        // count, so the page can switch whenever the store has this build.
         code = RegExp(
-          r'Dearly 초대 코드 ([A-Za-z0-9]{6})',
+          r'(?:Dearly|디어달링) 초대 코드 ([A-Za-z0-9]{6})',
         ).firstMatch(text ?? '')?.group(1);
       }
       if (code == null) return;

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Japanese phones: only the app name differs; other texts fall back to values/. -->
+    <string name="app_name">ディアダーリン</string>
+</resources>

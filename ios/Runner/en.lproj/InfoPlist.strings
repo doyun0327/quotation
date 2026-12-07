@@ -1,0 +1,5 @@
+/* App name and permission texts for this language. */
+"CFBundleDisplayName" = "Dear Darling";
+"CFBundleName" = "Dear Darling";
+"NSCameraUsageDescription" = "Dear Darling uses the camera only when you take a photo for your widget background.";
+"NSPhotoLibraryUsageDescription" = "Dear Darling uses a photo you choose as your widget background. The photo stays on this device.";

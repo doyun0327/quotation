@@ -484,16 +484,23 @@ class DdayCloudSync {
     // A fingerprint from before v2 counted characters and names too: take
     // the new one quietly instead of treating every room as changed once.
     final oldFormat = seenSig != null && !seenSig.startsWith(_layoutSigVersion);
-    final editingHere = editingRoomIds.contains(
-      ddayController.currentRoomId(ddayId),
-    );
+    // Open in the decorator here, or my "적용" is still on its way up: the
+    // room's look must not replace what is on screen / just saved.
+    final localId = ddayController.currentRoomId(ddayId);
+    final editingHere =
+        editingRoomIds.contains(localId) || sharingRoomIds.contains(localId);
     final layoutChanged = !oldFormat && !editingHere && seenSig != layoutSig;
-    if ((layoutChanged || mineButMissing) &&
+    if ((layoutChanged || (mineButMissing && !editingHere)) &&
         (actor.isEmpty || actor != myUid || mineButMissing) &&
         !blockedActor) {
       await _applySharedLayout(ddayId, data, myUid == hostUid);
     }
-    await _rememberLayoutSeen(ddayId, layoutSig);
+    // A friend's new look skipped only because I was editing is not "seen":
+    // the next update takes it, unless my own save has replaced it by then.
+    // Marking it seen here lost it for good, and my next save sent the old
+    // look (e.g. their bubble words) back to the room.
+    final skippedForEdit = editingHere && !oldFormat && seenSig != layoutSig;
+    if (!skippedForEdit) await _rememberLayoutSeen(ddayId, layoutSig);
     await _rememberCrowd(ddayId, myUid);
 
     final stamp = _layoutStamp(data['layoutNotifyAt']);
@@ -588,6 +595,10 @@ class DdayCloudSync {
   /// then (the edit lock), so a look change arriving meanwhile is a side
   /// effect (a leave, a character) and must not undo what is on screen.
   static final Set<String> editingRoomIds = {};
+
+  /// Rooms whose "적용" is saved on this phone and still being sent to the
+  /// room (see the decorator's background share).
+  static final Set<String> sharingRoomIds = {};
 
   /// Read fresh each time: the FCM background isolate writes this too.
   static Future<Map<String, String>> _layoutSeenMap() async {

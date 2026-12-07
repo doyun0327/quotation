@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Dearly</string>
+	<string>Dear Darling</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Dearly</string>
+	<string>Dear Darling</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -45,7 +45,6 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
-	<!-- app_links and home_widget handle incoming URLs. -->
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>
 	<key>GADApplicationIdentifier</key>
@@ -59,9 +58,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Dearly uses the camera only when you take a photo for your widget background.</string>
+	<string>Dear Darling uses the camera only when you take a photo for your widget background.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Dearly uses a photo you choose as your widget background. The photo stays on this device.</string>
+	<string>Dear Darling uses a photo you choose as your widget background. The photo stays on this device.</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>

@@ -1,0 +1,5 @@
+/* App name and permission texts for this language. */
+"CFBundleDisplayName" = "디어달링";
+"CFBundleName" = "디어달링";
+"NSCameraUsageDescription" = "디어달링은 위젯 배경 사진을 찍을 때만 카메라를 사용해요.";
+"NSPhotoLibraryUsageDescription" = "디어달링은 고른 사진을 위젯 배경으로 써요. 사진은 이 기기에만 남아요.";

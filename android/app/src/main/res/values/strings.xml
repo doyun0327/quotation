@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Dearly</string>
+    <string name="app_name">디어달링</string>
     <string name="widget_description">캐릭터·날짜·응원 문구를 함께 보여 줍니다.</string>
     <string name="widget_description_large">캐릭터·날짜·응원 문구를 함께 보여 줍니다.</string>
     <string name="widget_character_label">오늘의 말</string>

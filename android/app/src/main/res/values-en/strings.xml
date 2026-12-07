@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Dearly</string>
+    <string name="app_name">Dear Darling</string>
     <string name="widget_description">Character, date, and a line of encouragement.</string>
     <string name="widget_description_large">Character, date, and a line of encouragement.</string>
     <string name="widget_character_label">Today\'s word</string>

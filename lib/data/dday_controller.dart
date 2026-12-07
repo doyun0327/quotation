@@ -86,24 +86,27 @@ class DdayItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'targetDate': targetDate.toIso8601String(),
-        'iconId': iconId,
-        'repeatYearly': repeatYearly,
-        'pinnedForWidget': pinnedForWidget,
-        'favorite': favorite,
-        'friends': friends.map((e) => e.toJson()).toList(),
-        if (cloudOwnerUid != null) 'cloudOwnerUid': cloudOwnerUid,
-        if (latestCheer != null) 'latestCheer': latestCheer,
-      };
+    'id': id,
+    'title': title,
+    'targetDate': targetDate.toIso8601String(),
+    'iconId': iconId,
+    'repeatYearly': repeatYearly,
+    'pinnedForWidget': pinnedForWidget,
+    'favorite': favorite,
+    'friends': friends.map((e) => e.toJson()).toList(),
+    if (cloudOwnerUid != null) 'cloudOwnerUid': cloudOwnerUid,
+    if (latestCheer != null) 'latestCheer': latestCheer,
+  };
 
   factory DdayItem.fromJson(Map<String, dynamic> json) {
     final friendsRaw = json['friends'] as List<dynamic>?;
     List<DdayFriendMember> friends = [];
     if (friendsRaw != null) {
       friends = friendsRaw
-          .map((e) => DdayFriendMember.fromJson(Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) =>
+                DdayFriendMember.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
           .where((m) => m.uid.isNotEmpty)
           .toList();
     } else {
@@ -151,10 +154,10 @@ class DdayItem {
       pinnedForWidget: pinnedForWidget ?? this.pinnedForWidget,
       favorite: favorite ?? this.favorite,
       friends: clearFriends ? const [] : (friends ?? this.friends),
-      cloudOwnerUid:
-          clearCloudOwner ? null : (cloudOwnerUid ?? this.cloudOwnerUid),
-      latestCheer:
-          clearLatestCheer ? null : (latestCheer ?? this.latestCheer),
+      cloudOwnerUid: clearCloudOwner
+          ? null
+          : (cloudOwnerUid ?? this.cloudOwnerUid),
+      latestCheer: clearLatestCheer ? null : (latestCheer ?? this.latestCheer),
     );
   }
 }
@@ -181,7 +184,11 @@ enum TogetherWidgetSize {
   s33('s33', cellsW: 3, cellsH: 3),
   s43('s43', cellsW: 4, cellsH: 3);
 
-  const TogetherWidgetSize(this.id, {required this.cellsW, required this.cellsH});
+  const TogetherWidgetSize(
+    this.id, {
+    required this.cellsW,
+    required this.cellsH,
+  });
   final String id;
   final int cellsW;
   final int cellsH;
@@ -207,10 +214,7 @@ enum TogetherWidgetSize {
   /// their real size, so characters, text and edge clipping look identical
   /// on iPhone and Galaxy. [screenWidthDp] is ignored on purpose.
   Size homeSize(double screenWidthDp) {
-    return fitCardAspect(Size(
-      80.0 * cellsW - 19,
-      111.0 * cellsH - 20,
-    ));
+    return fitCardAspect(Size(80.0 * cellsW - 19, 111.0 * cellsH - 20));
   }
 
   double get boxW => homeSize(360).width;
@@ -275,6 +279,7 @@ class _RoomOffsets {
     this.crowd = const [],
     this.bubbles = const [],
     this.paidLooks = const {},
+    this.editedAt = 0,
   });
 
   final int meX;
@@ -283,6 +288,7 @@ class _RoomOffsets {
   final int friendY;
   final int textX;
   final int textY;
+
   /// Clockwise degrees, same step as a character tap.
   final int textRotation;
   final int charScale;
@@ -292,6 +298,7 @@ class _RoomOffsets {
   final int bgOpacity;
   final String bgTheme;
   final int textColor;
+
   /// [WidgetFont.id]. Empty keeps the style default font.
   final String textFont;
   final String shape;
@@ -304,40 +311,46 @@ class _RoomOffsets {
   /// Those stay visible to everyone in the room, subscribed or not.
   final Set<String> paidLooks;
 
+  /// When this room's look last changed on this device (ms since epoch).
+  /// The app and the push isolate each keep a copy of every room; when one
+  /// reads the other's saved copy, the newer room wins instead of the
+  /// whole set being replaced (see [DdayController.reloadOffsetsFromPrefs]).
+  final int editedAt;
+
   Map<String, dynamic> toJson() => {
-        'meX': meX,
-        'meY': meY,
-        'friendX': friendX,
-        'friendY': friendY,
-        'textX': textX,
-        'textY': textY,
-        'textRotation': textRotation,
-        'charScale': charScale,
-        'friendScale': friendScale,
-        'textScale': textScale,
-        'bgColor': bgColor,
-        'bgOpacity': bgOpacity,
-        'bgTheme': bgTheme,
-        'textColor': textColor,
-        if (textFont.isNotEmpty) 'textFont': textFont,
-        'shape': shape,
-        'widgetSize': widgetSize,
-        if (crowdKey.isNotEmpty) 'crowdKey': crowdKey,
-        if (crowd.isNotEmpty)
-          'crowd': [
-            for (final slot in crowd)
-              {
-                'uid': slot.uid,
-                'x': slot.x,
-                'y': slot.y,
-                'rotation': slot.rotation,
-                if (slot.scale > 0) 's': slot.scale,
-              },
-          ],
-        if (bubbles.isNotEmpty)
-          'bubbles': [for (final b in bubbles) b.toJson()],
-        if (paidLooks.isNotEmpty) 'paidLooks': paidLooks.toList(),
-      };
+    'meX': meX,
+    'meY': meY,
+    'friendX': friendX,
+    'friendY': friendY,
+    'textX': textX,
+    'textY': textY,
+    'textRotation': textRotation,
+    'charScale': charScale,
+    'friendScale': friendScale,
+    'textScale': textScale,
+    'bgColor': bgColor,
+    'bgOpacity': bgOpacity,
+    'bgTheme': bgTheme,
+    'textColor': textColor,
+    if (textFont.isNotEmpty) 'textFont': textFont,
+    'shape': shape,
+    'widgetSize': widgetSize,
+    if (crowdKey.isNotEmpty) 'crowdKey': crowdKey,
+    if (crowd.isNotEmpty)
+      'crowd': [
+        for (final slot in crowd)
+          {
+            'uid': slot.uid,
+            'x': slot.x,
+            'y': slot.y,
+            'rotation': slot.rotation,
+            if (slot.scale > 0) 's': slot.scale,
+          },
+      ],
+    if (bubbles.isNotEmpty) 'bubbles': [for (final b in bubbles) b.toJson()],
+    if (paidLooks.isNotEmpty) 'paidLooks': paidLooks.toList(),
+    if (editedAt > 0) 'editedAt': editedAt,
+  };
 
   factory _RoomOffsets.fromJson(Map<String, dynamic> json) {
     final meX = json['meX'] as int? ?? 0;
@@ -356,7 +369,8 @@ class _RoomOffsets {
       textY: json['textY'] as int? ?? 0,
       textRotation: _normDegrees(json['textRotation'] as int? ?? 0),
       charScale: json['charScale'] as int? ?? 100,
-      friendScale: (json['friendScale'] as num?)?.toInt() ??
+      friendScale:
+          (json['friendScale'] as num?)?.toInt() ??
           json['charScale'] as int? ??
           100,
       textScale: json['textScale'] as int? ?? 100,
@@ -371,6 +385,7 @@ class _RoomOffsets {
       crowd: _crowdFromJson(json['crowd']),
       bubbles: TogetherBubble.listFromJson(json['bubbles']),
       paidLooks: PaidLook.parse(json['paidLooks']) ?? const {},
+      editedAt: (json['editedAt'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -385,7 +400,8 @@ class _RoomOffsets {
         uid: uid,
         x: (entry['x'] as num?)?.toInt() ?? 0,
         y: (entry['y'] as num?)?.toInt() ?? 0,
-        rotation: (entry['rotation'] as num?)?.toInt() ??
+        rotation:
+            (entry['rotation'] as num?)?.toInt() ??
             (entry['r'] as num?)?.toInt() ??
             0,
         scale: (entry['s'] as num?)?.toInt() ?? 0,
@@ -416,6 +432,7 @@ class _RoomOffsets {
     List<TogetherCrowdSaved>? crowd,
     List<TogetherBubble>? bubbles,
     Set<String>? paidLooks,
+    int? editedAt,
   }) {
     return _RoomOffsets(
       meX: meX ?? this.meX,
@@ -441,6 +458,7 @@ class _RoomOffsets {
       crowd: crowd ?? this.crowd,
       bubbles: bubbles ?? this.bubbles,
       paidLooks: paidLooks ?? this.paidLooks,
+      editedAt: editedAt ?? this.editedAt,
     );
   }
 }
@@ -456,8 +474,7 @@ abstract final class PaidLook {
     if (raw is! List) return null;
     return {
       for (final key in raw)
-        if (key == bg || key == font || key == bubbles)
-          key as String,
+        if (key == bg || key == font || key == bubbles) key as String,
     };
   }
 }
@@ -560,6 +577,7 @@ class DdayController extends ChangeNotifier {
 
   static const duoOffsetMinX = -480;
   static const duoOffsetMaxX = 480;
+
   /// Slightly negative so the art (not its transparent box padding) can sit on
   /// the bottom edge. The editor tightens this to the live background.
   static const duoOffsetMinY = -80;
@@ -613,7 +631,8 @@ class DdayController extends ChangeNotifier {
     final pinned = _items.where((e) => e.pinnedForWidget).toList();
     if (pinned.isNotEmpty) return pinned.first;
     if (_items.isEmpty) return null;
-    final sorted = [..._items]..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
+    final sorted = [..._items]
+      ..sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
     return sorted.first;
   }
 
@@ -638,7 +657,13 @@ class DdayController extends ChangeNotifier {
         _items.add(DdayItem.fromJson(Map<String, dynamic>.from(entry as Map)));
       }
     }
-    await _loadRoomOffsets(prefs);
+    // A second load (a push handled while the app runs) keeps rooms edited
+    // here that are newer than the saved copy.
+    if (_roomOffsets.isEmpty) {
+      await _loadRoomOffsets(prefs);
+    } else {
+      _takeNewerSavedRooms(prefs);
+    }
     _loadMeCharacters(prefs);
     _leftRoomIds
       ..clear()
@@ -648,33 +673,89 @@ class DdayController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Picks up looks saved elsewhere (the home-widget ⚙ screen, the push
+  /// isolate) room by room: a room is taken only when its saved copy is
+  /// newer than this one. Replacing every room at once used to bring back
+  /// an older copy of a room just edited here (e.g. old bubble words).
   Future<void> reloadOffsetsFromPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     final before =
         '$_duoMeOffsetX,$_duoMeOffsetY,$_duoFriendOffsetX,$_duoFriendOffsetY';
-    await _loadRoomOffsets(prefs);
+    final bool tookRooms;
+    if (_roomOffsets.isEmpty) {
+      await _loadRoomOffsets(prefs);
+      tookRooms = _roomOffsets.isNotEmpty;
+    } else {
+      tookRooms = _takeNewerSavedRooms(prefs);
+    }
     _applyActiveOffsetsFromPinned();
     final after =
         '$_duoMeOffsetX,$_duoMeOffsetY,$_duoFriendOffsetX,$_duoFriendOffsetY';
-    if (before != after) notifyListeners();
+    if (before != after || tookRooms) notifyListeners();
+  }
+
+  /// Set in the push isolate. It runs beside the app with its own copy of
+  /// every room, so it re-reads the app's saved rooms before it changes or
+  /// writes any, and never writes back a room older than the app's.
+  bool sharesSavedRoomsWithApp = false;
+
+  /// Rooms removed on this device: an older saved copy must not bring
+  /// their look back.
+  final Set<String> _removedOffsetIds = {};
+
+  /// Copies into memory each saved room that is newer than the one here.
+  /// True when any room was taken.
+  bool _takeNewerSavedRooms(SharedPreferences prefs) {
+    final saved = _decodeRoomOffsets(prefs.getString(_offsetsPrefsKey));
+    if (saved == null) return false;
+    var took = false;
+    for (final entry in saved.entries) {
+      if (_removedOffsetIds.contains(entry.key)) continue;
+      final mine = _roomOffsets[entry.key];
+      if (mine == null || entry.value.editedAt > mine.editedAt) {
+        _roomOffsets[entry.key] = entry.value;
+        took = true;
+      }
+    }
+    return took;
+  }
+
+  /// [sharesSavedRoomsWithApp] only: reads the file fresh (this isolate's
+  /// cache does not see the app's writes) and takes the newer rooms.
+  Future<void> _refreshRoomsFromApp() async {
+    if (!sharesSavedRoomsWithApp) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      _takeNewerSavedRooms(prefs);
+    } catch (e) {
+      debugPrint('refreshRoomsFromApp: $e');
+    }
+  }
+
+  static Map<String, _RoomOffsets>? _decodeRoomOffsets(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final rooms = map['rooms'];
+      if (rooms is! Map) return null;
+      return {
+        for (final entry in rooms.entries)
+          entry.key.toString(): _RoomOffsets.fromJson(
+            Map<String, dynamic>.from(entry.value as Map),
+          ),
+      };
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _loadRoomOffsets(SharedPreferences prefs) async {
     _roomOffsets.clear();
-    final raw = prefs.getString(_offsetsPrefsKey);
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-        final rooms = map['rooms'];
-        if (rooms is Map) {
-          for (final entry in rooms.entries) {
-            _roomOffsets[entry.key.toString()] = _RoomOffsets.fromJson(
-              Map<String, dynamic>.from(entry.value as Map),
-            );
-          }
-          return;
-        }
-      } catch (_) {}
+    final saved = _decodeRoomOffsets(prefs.getString(_offsetsPrefsKey));
+    if (saved != null) {
+      _roomOffsets.addAll(saved);
+      return;
     }
 
     // Migrate legacy global offsets → pinned/first room.
@@ -690,7 +771,9 @@ class DdayController extends ChangeNotifier {
       );
       final targetId = widgetDday?.id;
       if (targetId != null) {
-        _roomOffsets[targetId] = offsets;
+        _roomOffsets[targetId] = offsets.copyWith(
+          editedAt: DateTime.now().millisecondsSinceEpoch,
+        );
         await _persistRoomOffsets();
       }
     } catch (_) {}
@@ -742,12 +825,14 @@ class DdayController extends ChangeNotifier {
   int friendOffsetYForRoom(String roomId) => _offsetsForRoom(roomId).friendY;
   int textOffsetXForRoom(String roomId) => _offsetsForRoom(roomId).textX;
   int textOffsetYForRoom(String roomId) => _offsetsForRoom(roomId).textY;
-  int textRotationForRoom(String roomId) => _offsetsForRoom(roomId).textRotation;
+  int textRotationForRoom(String roomId) =>
+      _offsetsForRoom(roomId).textRotation;
   int charScaleForRoom(String roomId) => _offsetsForRoom(roomId).charScale;
   int friendScaleForRoom(String roomId) => _offsetsForRoom(roomId).friendScale;
   int textScaleForRoom(String roomId) => _offsetsForRoom(roomId).textScale;
   int bgColorForRoom(String roomId) => _offsetsForRoom(roomId).bgColor;
   int bgOpacityForRoom(String roomId) => _offsetsForRoom(roomId).bgOpacity;
+
   /// Premium looks show when this phone is subscribed (or in the free trial),
   /// or when a paying subscriber in the room picked them. Otherwise they fall
   /// back to the free look; the saved pick is kept.
@@ -763,7 +848,9 @@ class DdayController extends ChangeNotifier {
         ? TogetherBgTheme.none.id
         : id;
   }
+
   int textColorForRoom(String roomId) => _offsetsForRoom(roomId).textColor;
+
   /// Same as [bgThemeForRoom]: a premium font falls back to the first one.
   WidgetFont textFontForRoom(String roomId) {
     final font = WidgetFont.byId(_offsetsForRoom(roomId).textFont);
@@ -772,12 +859,14 @@ class DdayController extends ChangeNotifier {
     }
     return WidgetFont.values.first;
   }
+
   TogetherWidgetShape shapeForRoom(String roomId) =>
       TogetherWidgetShape.byId(_offsetsForRoom(roomId).shape);
   TogetherWidgetSize widgetSizeForRoom(String roomId) => TogetherWidgetSize.s42;
   String crowdKeyForRoom(String roomId) => _offsetsForRoom(roomId).crowdKey;
   List<TogetherCrowdSaved> crowdForRoom(String roomId) =>
       _offsetsForRoom(roomId).crowd;
+
   /// Speech bubbles are free for everyone.
   /// Speech bubbles and stickers. Placed stickers show to everyone in the
   /// room; only adding one needs a subscription or the share unlock.
@@ -791,7 +880,8 @@ class DdayController extends ChangeNotifier {
     WidgetFont textFont,
     List<TogetherBubble> bubbles,
     Set<String> paidLooks,
-  }) sharedLooksForRoom(String roomId) {
+  })
+  sharedLooksForRoom(String roomId) {
     final o = _offsetsForRoom(roomId);
     return (
       bgTheme: o.bgTheme,
@@ -802,6 +892,7 @@ class DdayController extends ChangeNotifier {
   }
 
   Future<void> _persistRoomOffsets() async {
+    await _refreshRoomsFromApp();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _offsetsPrefsKey,
@@ -843,6 +934,9 @@ class DdayController extends ChangeNotifier {
   }) async {
     final targetId = roomId ?? widgetDday?.id;
     if (targetId == null) return;
+    // Push isolate: start from the app's latest copy of the room, so a
+    // friend's change is laid over my newest edit, not over an old one.
+    if (fromCloud) await _refreshRoomsFromApp();
 
     if (!fromCloud) {
       // The decorator saves what it shows. A look still equal to its free
@@ -883,7 +977,8 @@ class DdayController extends ChangeNotifier {
           ? (paidLooks ?? cur.paidLooks)
           : _markPaidLooks(cur, draft),
     );
-    final same = cur.meX == next.meX &&
+    final same =
+        cur.meX == next.meX &&
         cur.meY == next.meY &&
         cur.friendX == next.friendX &&
         cur.friendY == next.friendY &&
@@ -915,7 +1010,10 @@ class DdayController extends ChangeNotifier {
       return;
     }
 
-    _roomOffsets[targetId] = next;
+    _roomOffsets[targetId] = next.copyWith(
+      editedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    _removedOffsetIds.remove(targetId);
     if (widgetDday?.id == targetId) {
       _duoMeOffsetX = next.meX;
       _duoMeOffsetY = next.meY;
@@ -941,11 +1039,7 @@ class DdayController extends ChangeNotifier {
   /// bubble keeps its mark; new words or a new tail do not.
   Set<String> _markPaidLooks(_RoomOffsets cur, _RoomOffsets next) {
     if (membershipController.isPremium) {
-      return const {
-        PaidLook.bg,
-        PaidLook.font,
-        PaidLook.bubbles,
-      };
+      return const {PaidLook.bg, PaidLook.font, PaidLook.bubbles};
     }
     final paid = {...cur.paidLooks};
     void mark(String look, bool changed) {
@@ -986,8 +1080,7 @@ class DdayController extends ChangeNotifier {
   int _clampTextY(int value) =>
       value.clamp(textOffsetMinY, textOffsetMaxY).toInt();
   int _clampScale(int value) => value.clamp(scaleMin, scaleMax).toInt();
-  int _clampCharScale(int value) =>
-      value.clamp(scaleMin, charScaleMax).toInt();
+  int _clampCharScale(int value) => value.clamp(scaleMin, charScaleMax).toInt();
   int _clampBgOpacity(int value) =>
       value.clamp(bgOpacityMin, bgOpacityMax).toInt();
 
@@ -1024,7 +1117,13 @@ class DdayController extends ChangeNotifier {
       cloudOwnerUid: cloudOwnerUid,
     );
     final offsets = _roomOffsets.remove(oldId);
-    if (offsets != null) _roomOffsets[newId] = offsets;
+    _removedOffsetIds.add(oldId);
+    if (offsets != null) {
+      _roomOffsets[newId] = offsets.copyWith(
+        editedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      _removedOffsetIds.remove(newId);
+    }
     final meChar = _meCharByRoom.remove(oldId);
     if (meChar != null) _meCharByRoom[newId] = meChar;
     if (_localCheerIds.remove(oldId)) _localCheerIds.add(newId);
@@ -1112,6 +1211,7 @@ class DdayController extends ChangeNotifier {
       _items.removeWhere((e) => e.id == id);
       _meCharByRoom.remove(id);
       _roomOffsets.remove(id);
+      _removedOffsetIds.add(id);
     }
     if (_items.isNotEmpty && !_items.any((e) => e.pinnedForWidget)) {
       _items[0] = _items[0].copyWith(pinnedForWidget: true);
@@ -1129,6 +1229,7 @@ class DdayController extends ChangeNotifier {
     // The room's own look (positions, bubbles, colors) goes with it, so a
     // room joined again later does not come back looking like before.
     _localCheerIds.remove(id);
+    _removedOffsetIds.add(id);
     if (_roomOffsets.remove(id) != null) await _persistRoomOffsets();
     if (_items.isNotEmpty && !_items.any((e) => e.pinnedForWidget)) {
       _items[0] = _items[0].copyWith(pinnedForWidget: true);
@@ -1218,7 +1319,8 @@ class DdayController extends ChangeNotifier {
     if (index < 0) return;
     final next = friends.toList();
     final cur = _items[index];
-    final sameFriends = cur.friends.length == next.length &&
+    final sameFriends =
+        cur.friends.length == next.length &&
         List.generate(next.length, (i) {
           return cur.friends[i].uid == next[i].uid &&
               cur.friends[i].characterId == next[i].characterId &&
@@ -1232,9 +1334,7 @@ class DdayController extends ChangeNotifier {
       cleared: cheerCleared,
     );
     final sameCheer = (cur.latestCheer ?? '') == (nextCheer ?? '');
-    if (sameFriends &&
-        cur.cloudOwnerUid == cloudOwnerUid &&
-        sameCheer) {
+    if (sameFriends && cur.cloudOwnerUid == cloudOwnerUid && sameCheer) {
       return;
     }
     _items[index] = cur.copyWith(
@@ -1263,7 +1363,8 @@ class DdayController extends ChangeNotifier {
     if (next == null && !cleared) return current;
     if (!_localCheerIds.contains(roomId)) return next;
     final mine = FirebaseAuth.instance.currentUser?.uid ?? '';
-    final fromMe = incomingAuthorUid != null &&
+    final fromMe =
+        incomingAuthorUid != null &&
         incomingAuthorUid.isNotEmpty &&
         mine.isNotEmpty &&
         incomingAuthorUid == mine;

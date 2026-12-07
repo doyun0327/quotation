@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -50,7 +49,7 @@ class _ShopScreenState extends State<ShopScreen> {
   @override
   void initState() {
     super.initState();
-    InterstitialAds.preload();
+    unawaited(InterstitialAds.preload());
     unawaited(billingController.loadPackPrices());
     unawaited(billingController.loadSeedPrices());
   }
@@ -315,19 +314,21 @@ class _ShopScreenState extends State<ShopScreen> {
         ),
       );
       if (watch != true || !mounted || _busy) return;
-      // iPhone: no ad to show → offer premium right away instead of a
-      // "could not load" message.
-      if (_isIOS && !InterstitialAds.isReady) {
-        unawaited(InterstitialAds.preload());
-        await _offerPremium(character);
+      setState(() => _busy = true);
+      // The person asked for a video: wait for one (it may still be
+      // loading) rather than showing the subscription instead.
+      final ready = await _waitForAd();
+      if (!mounted) return;
+      if (!ready) {
+        setState(() => _busy = false);
+        await _adUnavailable(character);
         return;
       }
-      setState(() => _busy = true);
       final watched = await InterstitialAds.show();
       if (!mounted) return;
       setState(() => _busy = false);
       if (!watched) {
-        _toast(t.shopAdFailed);
+        _toast(t.shopAdNotFinished);
         return;
       }
       final unlocked = await characterController.unlockWithAd(character);
@@ -344,8 +345,66 @@ class _ShopScreenState extends State<ShopScreen> {
     await _offerPremium(character);
   }
 
-  static bool get _isIOS =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  /// True when a rewarded video is ready, waiting (with a loading notice)
+  /// up to a few seconds while one loads.
+  Future<bool> _waitForAd() async {
+    if (InterstitialAds.isReady) return true;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    var open = true;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    AppStrings.current.shopAdLoading,
+                    style: AppTheme.body,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ).whenComplete(() => open = false),
+    );
+    final ready = await InterstitialAds.ensureLoaded();
+    if (open) navigator.pop();
+    return ready;
+  }
+
+  /// No video came: say so, and leave premium as a choice, not a detour.
+  Future<void> _adUnavailable(AppCharacter character) async {
+    final t = AppStrings.current;
+    final premium = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.shopAdUnavailableTitle, style: AppTheme.body),
+        content: Text(t.shopAdFailed, style: AppTheme.body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(t.premiumLockedDismiss),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(t.viewPremium),
+          ),
+        ],
+      ),
+    );
+    if (premium == true && mounted) await _offerPremium(character);
+  }
 
   /// The premium dialog, then the monthly purchase if accepted.
   Future<void> _offerPremium(AppCharacter character) async {

@@ -131,7 +131,7 @@ Future<void> main() async {
     AdConsent.canShowAds().then((allowed) async {
       if (!allowed) return;
       await MobileAds.instance.initialize();
-      InterstitialAds.preload();
+      unawaited(InterstitialAds.preload());
     }),
   );
   unawaited(billingController.initialize());
@@ -378,7 +378,8 @@ class _QuotationAppState extends State<QuotationApp> {
       builder: (context, _) {
         return MaterialApp(
           navigatorKey: appNavigatorKey,
-          title: 'Dearly',
+          // Name in the recent-apps list (Android), in the app's language.
+          onGenerateTitle: (_) => AppStrings.current.brandTitle,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(themeController.palette),
           locale: Locale(localeController.language.id),

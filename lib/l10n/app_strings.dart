@@ -282,22 +282,22 @@ class AppStrings {
   String get coachDoneButton => _t('확인', 'OK', 'OK');
   String get coachSkip => _t('건너뛰기', 'Skip', 'スキップ');
   String get stickerShareTitle =>
-      _t('친구에게 Dearly 공유하기', 'Share Dearly with a friend', '友だちにDearlyを共有');
+      _t('친구에게 디어달링 공유하기', 'Share Dear Darling with a friend', '友だちにディアダーリンを共有');
   String get stickerShareBody => _t(
-    '친구에게 Dearly 다운로드 링크를 공유하면 스티커를 사용할 수 있어요!💌',
-    'Share the Dearly download link with a friend to keep the stickers for good.💌',
-    '友だちにDearlyのダウンロードリンクを共有すると、ステッカーをずっと使えます💌',
+    '친구에게 디어달링 다운로드 링크를 공유하면 스티커를 사용할 수 있어요!💌',
+    'Share the Dear Darling download link with a friend to keep the stickers for good.💌',
+    '友だちにディアダーリンのダウンロードリンクを共有すると、ステッカーをずっと使えます💌',
   );
   String get stickerShareAction => _t('공유하기', 'Share', '共有する');
   String get stickerLockedEdit => _t(
-    '친구에게 Dearly를 공유하면 스티커를 옮기고 바꿀 수 있어요',
-    'Share Dearly with a friend to move or change stickers',
-    '友だちにDearlyを共有すると、ステッカーを動かしたり変えたりできます',
+    '친구에게 디어달링을 공유하면 스티커를 옮기고 바꿀 수 있어요',
+    'Share Dear Darling with a friend to move or change stickers',
+    '友だちにディアダーリンを共有すると、ステッカーを動かしたり変えたりできます',
   );
   String stickerShareText(String link) => _t(
-    '같이 Dearly 써요! 매일 위젯으로 마음을 전하는 앱이에요 💌\n$link',
-    "Let's use Dearly together! Send each other little notes on your home screen 💌\n$link",
-    '一緒にDearlyを使おう！ホーム画面のウィジェットで気持ちを伝えるアプリです 💌\n$link',
+    '같이 디어달링 써요! 매일 위젯으로 마음을 전하는 앱이에요 💌\n$link',
+    "Let's use Dear Darling together! Send each other little notes on your home screen 💌\n$link",
+    '一緒にディアダーリンを使おう！ホーム画面のウィジェットで気持ちを伝えるアプリです 💌\n$link',
   );
   String get stickerShareUnlocked => _t(
     '스티커가 열렸어요! 이제 계속 쓸 수 있어요',
@@ -592,7 +592,7 @@ class AppStrings {
   String get save => _t('저장', 'Save', '保存');
   String get delete => _t('삭제', 'Delete', '削除');
 
-  String get brandTitle => 'Dearly';
+  String get brandTitle => _t('디어달링', 'Dear Darling', 'ディアダーリン');
   String get brandSubtitle => 'FOR A KINDER YOU';
 
   String get todaysFortune => _t('오늘의 운세', "Today's Fortune", '今日の運勢');
@@ -670,9 +670,9 @@ class AppStrings {
     '左上の［編集］→［ウィジェットを追加］をタップします',
   );
   String iosWidgetGuideStep3(String name) => _t(
-    "'Dearly'를 검색해 '$name' 위젯을 고르고 [위젯 추가]를 눌러요",
-    "Search for Dearly, choose the '$name' widget, then tap Add Widget",
-    "「Dearly」を検索して「$name」ウィジェットを選び、［ウィジェットを追加］をタップします",
+    "'디어달링'을 검색해 '$name' 위젯을 고르고 [위젯 추가]를 눌러요",
+    "Search for Dear Darling, choose the '$name' widget, then tap Add Widget",
+    "「ディアダーリン」を検索して「$name」ウィジェットを選び、［ウィジェットを追加］をタップします",
   );
 
   /// iPhone widget gallery names (keep in step with ios/DearlyWidgets).
@@ -717,9 +717,9 @@ class AppStrings {
       '左上のボタンを押して［ウィジェットを追加］を選びます。',
     ),
     _t(
-      '목록을 내려 [Dearly]를 찾아 눌러요. 위에서 검색해도 돼요.',
-      'Scroll down and tap Dearly. You can also search for it at the top.',
-      'リストを下へスクロールして［Dearly］をタップします。上で検索してもOKです。',
+      '목록을 내려 [디어달링]을 찾아 눌러요. 위에서 검색해도 돼요.',
+      'Scroll down and tap Dear Darling. You can also search for it at the top.',
+      'リストを下へスクロールして［ディアダーリン］をタップします。上で検索してもOKです。',
     ),
     _t(
       '옆으로 넘기면서 원하는 위젯을 추가해요!',
@@ -738,15 +738,15 @@ class AppStrings {
     ),
   ];
   String get widgetAddRoomsHint => _t(
-    '아직 방이 없는 칸은 "Dearly에서 방을 만들면 여기에 보여요"라고 나와요.',
-    'A slot without a room yet says "Make a room in Dearly to show it here".',
-    'まだルームがない枠には「Dearlyでルームを作るとここに表示されます」と出ます。',
+    '아직 방이 없는 칸은 "디어달링에서 방을 만들면 여기에 보여요"라고 나와요.',
+    'A slot without a room yet says "Make a room in Dear Darling to show it here".',
+    'まだルームがない枠には「ディアダーリンでルームを作るとここに表示されます」と出ます。',
   );
   List<String> get widgetChangeSteps => [
     _t(
-      '홈 화면의 Dearly 위젯을 꾹 눌러 [위젯 편집]을 골라요.',
-      'Touch and hold the Dearly widget and choose Edit Widget.',
-      'ホーム画面のDearlyウィジェットを長押しして［ウィジェットを編集］を選びます。',
+      '홈 화면의 디어달링 위젯을 꾹 눌러 [위젯 편집]을 골라요.',
+      'Touch and hold the Dear Darling widget and choose Edit Widget.',
+      'ホーム画面のディアダーリンウィジェットを長押しして［ウィジェットを編集］を選びます。',
     ),
     _t(
       '[방] 오른쪽을 눌러요.',
@@ -840,6 +840,21 @@ class AppStrings {
     '광고를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
     'Could not load the ad. Try again shortly.',
     '広告を読み込めませんでした。しばらくしてからもう一度お試しください。',
+  );
+  String get shopAdLoading => _t(
+    '영상을 불러오는 중이에요…',
+    'Loading the video…',
+    '動画を読み込んでいます…',
+  );
+  String get shopAdUnavailableTitle => _t(
+    '지금은 영상이 없어요',
+    'No video right now',
+    '今は動画がありません',
+  );
+  String get shopAdNotFinished => _t(
+    '영상을 끝까지 보면 캐릭터가 열려요.',
+    'Watch the video to the end to unlock the character.',
+    '動画を最後まで見るとキャラクターが開放されます。',
   );
   String get shopUnlocked =>
       _t('캐릭터를 열었어요', 'Character unlocked', 'キャラクターを開放しました');
@@ -1289,7 +1304,7 @@ class AppStrings {
       _t('업데이트가 필요해요', 'Update required', 'アップデートが必要です');
   String get appUpdateBody => _t(
     '새 버전이 나왔어요. App Store에서 업데이트한 뒤 이용해 주세요.',
-    'A new version is out. Please update it on the App Store to keep using Dearly.',
+    'A new version is out. Please update it on the App Store to keep using Dear Darling.',
     '新しいバージョンが公開されました。App Storeでアップデートしてからご利用ください。',
   );
   String get appUpdateButton => _t('업데이트', 'Update', 'アップデート');
@@ -1297,11 +1312,11 @@ class AppStrings {
   String get termsConsentTitle =>
       _t('이용약관 동의', 'Agree to the terms', '利用規約への同意');
   String get termsConsentBody => _t(
-    'Dearly를 쓰려면 이용약관과 개인정보처리방침에 동의해 주세요.\n\n'
+    '디어달링을 쓰려면 이용약관과 개인정보처리방침에 동의해 주세요.\n\n'
         '닉네임, 응원 문구, 말풍선, 방 이름에 괴롭힘, 혐오, 성적인 내용, 위협, 스팸 등 부적절한 내용을 쓰면 안 돼요. 이런 내용은 허용하지 않으며, 신고되면 내용을 지우거나 이용을 제한합니다. 불쾌한 내용과 사용자는 같이 방에서 신고하고 차단할 수 있어요.',
-    'To use Dearly, please agree to the Terms and Privacy Policy.\n\n'
+    'To use Dear Darling, please agree to the Terms and Privacy Policy.\n\n'
         'Do not put harassment, hate, sexual content, threats, spam or other objectionable content in nicknames, cheers, speech bubbles or room names. We do not tolerate it: reported content can be removed and accounts limited. You can report and block content and people from a Together room.',
-    'Dearlyを使うには、利用規約とプライバシーポリシーに同意してください。\n\n'
+    'ディアダーリンを使うには、利用規約とプライバシーポリシーに同意してください。\n\n'
         'ニックネーム、応援メッセージ、吹き出し、部屋の名前に、嫌がらせ、差別、性的な内容、脅迫、スパムなどの不適切な内容を書かないでください。こうした内容は認めておらず、通報されると削除や利用制限を行います。不快な内容や利用者は一緒ルームから通報・ブロックできます。',
   );
   String get termsConsentAccept =>
@@ -1317,9 +1332,9 @@ class AppStrings {
   String get eveningDebugToast =>
       _t('저녁 알림을 보냈어요', 'Evening notification sent', '夜の通知を送りました');
   String get subscriptionPlanName => _t(
-    'Dearly 프리미엄 (월간 자동 갱신 구독)',
-    'Dearly Premium (monthly auto-renewing subscription)',
-    'Dearlyプレミアム（月額・自動更新）',
+    '디어달링 프리미엄 (월간 자동 갱신 구독)',
+    'Dear Darling Premium (monthly auto-renewing subscription)',
+    'ディアダーリンプレミアム（月額・自動更新）',
   );
   String get termsOfUseLink =>
       _t('이용약관 (EULA)', 'Terms of Use (EULA)', '利用規約 (EULA)');
@@ -1400,9 +1415,9 @@ class AppStrings {
   String get accountDeleteWebCta =>
       _t('웹에서 안내 보기', 'Open web instructions', 'ウェブで案内を見る');
   String get accountDeleteMailBody => _t(
-    'Dearly 계정과 관련 클라우드 데이터 삭제를 요청합니다.\n\n계정 이메일: ',
-    'Please delete my Dearly account and related cloud data.\n\nAccount email: ',
-    'Dearlyアカウントと関連クラウドデータの削除を依頼します。\n\nアカウントのメール: ',
+    '디어달링 계정과 관련 클라우드 데이터 삭제를 요청합니다.\n\n계정 이메일: ',
+    'Please delete my Dear Darling account and related cloud data.\n\nAccount email: ',
+    'ディアダーリンアカウントと関連クラウドデータの削除を依頼します。\n\nアカウントのメール: ',
   );
   String get accountDeleteMailFailed =>
       _t('메일 앱을 열지 못했어요', 'Could not open mail', 'メールアプリを開けませんでした');

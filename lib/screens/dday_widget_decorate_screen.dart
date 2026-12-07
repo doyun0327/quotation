@@ -589,6 +589,9 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       messenger.showSnackBar(SnackBar(content: Text(message)));
     }
 
+    // Until the look is up, a room update must not lay the room's older
+    // look over the one just saved here (that look would then be sent).
+    DdayCloudSync.sharingRoomIds.add(roomId);
     try {
       // The local copy alone is not enough: leaving with Back keeps the
       // words on this phone only, so "unchanged" here can still be unsent.
@@ -627,6 +630,8 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
     } catch (e) {
       debugPrint('shareWithRoomInBackground: $e');
       fail(t.togetherCheerFailed);
+    } finally {
+      DdayCloudSync.sharingRoomIds.remove(roomId);
     }
   }
 

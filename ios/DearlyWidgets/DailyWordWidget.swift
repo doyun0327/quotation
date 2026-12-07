@@ -18,7 +18,7 @@ struct DailyWordProvider: TimelineProvider {
     DailyWordEntry(
       date: Date(),
       quote: WidgetText.pick("오늘도 한 걸음.", "One more step today.", "今日も一歩。"),
-      nickname: "Dearly",
+      nickname: WidgetText.pick("디어달링", "Dear Darling", "ディアダーリン"),
       accent: Color(red: 0.55, green: 0.70, blue: 0.88),
       character: nil,
       paw: nil,
@@ -47,11 +47,11 @@ struct DailyWordProvider: TimelineProvider {
 
   private func entry(for date: Date, preview: Bool) -> DailyWordEntry {
     let line = DearlyWidgetStore.quoteLine(at: date)
-    let quote = line?.text ?? "Dearly"
+    let quote = line?.text ?? WidgetText.pick("디어달링", "Dear Darling", "ディアダーリン")
     let fallbackQuote = preview ? WidgetText.pick("오늘도 한 걸음.", "One more step today.", "今日も一歩。") : quote
     return DailyWordEntry(
       date: date,
-      quote: fallbackQuote.isEmpty ? "Dearly" : fallbackQuote,
+      quote: fallbackQuote.isEmpty ? WidgetText.pick("디어달링", "Dear Darling", "ディアダーリン") : fallbackQuote,
       nickname: DearlyWidgetStore.string("nickname"),
       accent: DearlyWidgetStore.color(
         "themeAccent",

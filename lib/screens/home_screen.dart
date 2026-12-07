@@ -21,6 +21,7 @@ import 'package:quotation/theme/app_theme.dart';
 import 'package:quotation/theme/theme_controller.dart';
 import 'package:quotation/theme/visual_style_controller.dart';
 import 'package:quotation/widgets/hamfoot_icon.dart';
+import 'package:quotation/widgets/nickname_dialog.dart';
 import 'package:quotation/widgets/category_browse_section.dart';
 import 'package:quotation/widgets/category_pixel_icon.dart';
 
@@ -200,7 +201,8 @@ class _BrandHeader extends StatelessWidget {
   static const _title = TextStyle(
     fontFamily: 'PressStart2P',
     fontSize: 18,
-    color: AppColors.ink,
+    // A little softer than ink (#2C3340): the slate of the quote text.
+    color: Color(0xFF3C4C60),
     height: 1.4,
   );
 
@@ -211,13 +213,18 @@ class _BrandHeader extends StatelessWidget {
     height: 1.4,
   );
 
+  /// The in-app logo is the English name in every language; the home-screen
+  /// icon and widget gallery use the localized name (디어달링 / ディアダーリン).
+  static const _logo = 'Dear Darling';
+
   @override
   Widget build(BuildContext context) {
     final t = AppStrings.current;
+    // Name and tagline sit together at the right edge.
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Text(t.brandTitle, textScaler: TextScaler.noScaling, style: _title),
+        Text(_logo, textScaler: TextScaler.noScaling, style: _title),
         const SizedBox(height: 8),
         Text(
           t.brandSubtitle,
@@ -509,10 +516,9 @@ class _HomeQuoteCardState extends State<_HomeQuoteCard> {
           ),
           if (_showDateHint)
             Positioned(
-              // Not further left than this, or it covers the brand line.
-              left: (boxLeft + textInset - 4)
-                  .clamp(width * 0.3, width)
-                  .toDouble(),
+              // From the left edge: the brand line is at the right now, and
+              // a hint further right would cover "FOR A KINDER YOU".
+              left: 0,
               top: -34,
               child: GestureDetector(
                 onTap: _onDateTap,
@@ -556,8 +562,9 @@ class _HomeQuoteCardState extends State<_HomeQuoteCard> {
                   final name = authController.nickname?.trim() ?? '';
                   if (name.isEmpty) return const SizedBox.shrink();
                   // Sticker-style tag in front of the box, like the character.
+                  // Tapping the name edits it, same as Settings › account.
                   return GestureDetector(
-                    onTap: _openCharacter,
+                    onTap: () => showNicknameDialog(context),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,

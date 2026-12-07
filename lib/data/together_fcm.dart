@@ -45,6 +45,14 @@ Future<void> togetherFcmBackground(RemoteMessage message) async {
   // This isolate starts with the default language; the notice must follow
   // the language the app uses.
   await localeController.load();
+  // This isolate can live across several pushes with its own cache of the
+  // saved rooms. Re-read the app's latest copy first, and keep merging
+  // before each write, so an older copy never overwrites a room just
+  // edited in the app (bubbles rolling back to their old words).
+  ddayController.sharesSavedRoomsWithApp = true;
+  try {
+    await (await SharedPreferences.getInstance()).reload();
+  } catch (_) {}
   _pushLog('bg init done ${watch.elapsedMilliseconds}ms');
   final applied = await _applyTogetherMessage(message);
   _pushLog('bg applied=$applied ${watch.elapsedMilliseconds}ms');
@@ -91,10 +99,10 @@ Future<bool> _applyTogetherMessage(RemoteMessage message) async {
     // currentUser is still null, so the widget never changed unless the
     // notification was tapped (which starts the app, and its own sync).
     if (FirebaseAuth.instance.currentUser == null) {
-      await FirebaseAuth.instance
-          .authStateChanges()
-          .first
-          .timeout(const Duration(seconds: 10), onTimeout: () => null);
+      await FirebaseAuth.instance.authStateChanges().first.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => null,
+      );
     }
     _pushLog('auth uid=${FirebaseAuth.instance.currentUser?.uid != null}');
     if (FirebaseAuth.instance.currentUser == null) return false;
@@ -204,7 +212,8 @@ Future<void> _clearRoomNotices(String roomId, {String? roomTitle}) async {
       final id = notice.id;
       if (id == null) continue;
       final tagged = notice.tag == roomId;
-      final sameTitle = title.isNotEmpty &&
+      final sameTitle =
+          title.isNotEmpty &&
           notice.channelId == _togetherChannelId &&
           notice.title == title;
       if (tagged || sameTitle || ids.contains(id)) ids.add(id);
@@ -233,8 +242,10 @@ Future<void> _showTogetherNotice(RemoteMessage message) async {
   }
   final plugin = FlutterLocalNotificationsPlugin();
   await plugin.initialize(settings: _notificationInit);
-  final android = plugin.resolvePlatformSpecificImplementation<
-      AndroidFlutterLocalNotificationsPlugin>();
+  final android = plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
   await android?.createNotificationChannel(
     const AndroidNotificationChannel(
       _togetherChannelId,
@@ -251,8 +262,7 @@ Future<void> _showTogetherNotice(RemoteMessage message) async {
       .toString()
       .trim();
   final actorName = (message.data['actorName'] ?? '').toString().trim();
-  final name =
-      actorName.isEmpty ? t.togetherFriendFallbackName : actorName;
+  final name = actorName.isEmpty ? t.togetherFriendFallbackName : actorName;
   final title = roomTitle.isEmpty ? name : roomTitle;
   // Someone joined the room with an invite code.
   final body = type == 'together_join'
@@ -298,8 +308,10 @@ abstract final class TogetherFcm {
         settings: _notificationInit,
         onDidReceiveNotificationResponse: _onNotificationTap,
       );
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       await android?.createNotificationChannel(
         const AndroidNotificationChannel(
           _channelId,
@@ -320,9 +332,7 @@ abstract final class TogetherFcm {
       }
       final launch = await _plugin.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp ?? false) {
-        unawaited(
-          openRoomFromNotice(launch?.notificationResponse?.payload),
-        );
+        unawaited(openRoomFromNotice(launch?.notificationResponse?.payload));
       }
       // Listeners first: a token failure below must not skip them.
       // Admin sends to registration tokens. register()/onRegistered exposes a
@@ -375,7 +385,10 @@ abstract final class TogetherFcm {
 
   static Future<void> _writeToken(String? token) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (!CloudConsent.accepted || uid == null || token == null || token.isEmpty) {
+    if (!CloudConsent.accepted ||
+        uid == null ||
+        token == null ||
+        token.isEmpty) {
       return;
     }
     try {
@@ -389,18 +402,15 @@ abstract final class TogetherFcm {
       final prefs = await SharedPreferences.getInstance();
       const lastKey = 'fcm_last_token';
       final previous = prefs.getString(lastKey);
-      await FirebaseFirestore.instance.collection('users').doc(uid).set(
-        {
-          'fcmDevices': {deviceId: token},
-          'fcmTokens': {
-            token: FieldValue.delete(),
-            if (previous != null && previous.isNotEmpty && previous != token)
-              previous: FieldValue.delete(),
-          },
-          'updatedAt': FieldValue.serverTimestamp(),
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'fcmDevices': {deviceId: token},
+        'fcmTokens': {
+          token: FieldValue.delete(),
+          if (previous != null && previous.isNotEmpty && previous != token)
+            previous: FieldValue.delete(),
         },
-        SetOptions(merge: true),
-      );
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
       await prefs.setString(lastKey, token);
     } catch (e) {
       debugPrint('TogetherFcm.token: $e');
@@ -427,7 +437,10 @@ abstract final class TogetherFcm {
     var id = prefs.getString(key);
     if (id == null || id.isEmpty) {
       final rnd = Random.secure();
-      id = List.generate(16, (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      id = List.generate(
+        16,
+        (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
       await prefs.setString(key, id);
     }
     return id;

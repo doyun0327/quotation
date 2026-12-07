@@ -37,17 +37,17 @@ class LegalCopy {
 }
 
 const _korean = LegalCopy(
-  updated: '최종 업데이트: 2026년 11월 10일 · 앱 이름: Dearly',
+  updated: '최종 업데이트: 2026년 11월 10일 · 앱 이름: 디어달링',
   termsHeading: '이용약관',
   privacyHeading: '개인정보처리방침',
   terms: [
     LegalBlock(
       '1. 약관의 적용',
-      'Dearly(이하 “서비스”)는 처음 시작할 때 동의 화면에서 이 약관과 개인정보처리방침에 동의해야 이용할 수 있습니다.',
+      '디어달링(이하 “서비스”)는 처음 시작할 때 동의 화면에서 이 약관과 개인정보처리방침에 동의해야 이용할 수 있습니다.',
     ),
     LegalBlock(
       '2. 서비스 내용',
-      'Dearly는 응원 문구와 캐릭터, 보관함, 홈 화면 위젯, 기기 안의 알림, 초대한 사람과 캐릭터와 짧은 응원을 나누는 같이 방을 제공합니다. 일부 기능은 무료입니다. 선택 사항인 월간 구독은 광고를 없애고 프리미엄 문구와 캐릭터를 엽니다. 서비스의 구성은 운영상 바뀔 수 있습니다.',
+      '디어달링은 응원 문구와 캐릭터, 보관함, 홈 화면 위젯, 기기 안의 알림, 초대한 사람과 캐릭터와 짧은 응원을 나누는 같이 방을 제공합니다. 일부 기능은 무료입니다. 선택 사항인 월간 구독은 광고를 없애고 프리미엄 문구와 캐릭터를 엽니다. 서비스의 구성은 운영상 바뀔 수 있습니다.',
     ),
     LegalBlock(
       '3. 계정',
@@ -100,7 +100,7 @@ const _korean = LegalCopy(
   privacy: [
     LegalBlock(
       '1. 개요',
-      'Dearly는 ${LegalCopy.contact} 으로 연락할 수 있는 운영자가 제공합니다. 이 방침은 어떤 정보를 왜 처리하는지 설명합니다.',
+      '디어달링은 ${LegalCopy.contact} 으로 연락할 수 있는 운영자가 제공합니다. 이 방침은 어떤 정보를 왜 처리하는지 설명합니다.',
     ),
     LegalBlock(
       '2. 수집하는 정보',
@@ -152,7 +152,7 @@ const _korean = LegalCopy(
     ),
     LegalBlock(
       '8. 이용 연령',
-      'Dearly는 만 14세 이상을 위한 서비스입니다. 만 14세 미만 어린이의 개인정보는 일부러 수집하지 않습니다.',
+      '디어달링은 만 14세 이상을 위한 서비스입니다. 만 14세 미만 어린이의 개인정보는 일부러 수집하지 않습니다.',
     ),
     LegalBlock(
       '9. 안전조치',
@@ -170,17 +170,17 @@ const _korean = LegalCopy(
 );
 
 const _english = LegalCopy(
-  updated: 'Last updated: November 10, 2026 · App: Dearly',
+  updated: 'Last updated: November 10, 2026 · App: Dear Darling',
   termsHeading: 'Terms of Use',
   privacyHeading: 'Privacy Policy',
   terms: [
     LegalBlock(
       '1. Agreement',
-      'You must agree to these terms and the privacy policy on the consent screen when you first start Dearly (the “Service”) before you can use it.',
+      'You must agree to these terms and the privacy policy on the consent screen when you first start Dear Darling (the “Service”) before you can use it.',
     ),
     LegalBlock(
       '2. The Service',
-      'Dearly offers encouraging quotes, characters, a personal archive, home-screen widgets, reminders scheduled on your device, and Together rooms where you share a character and short cheers with people you invite. Some features are free. An optional monthly subscription removes banner ads and unlocks premium quotes and characters. Features may change.',
+      'Dear Darling offers encouraging quotes, characters, a personal archive, home-screen widgets, reminders scheduled on your device, and Together rooms where you share a character and short cheers with people you invite. Some features are free. An optional monthly subscription removes banner ads and unlocks premium quotes and characters. Features may change.',
     ),
     LegalBlock(
       '3. Accounts',
@@ -233,7 +233,7 @@ const _english = LegalCopy(
   privacy: [
     LegalBlock(
       '1. Overview',
-      'Dearly is operated by the person you can reach at ${LegalCopy.contact}. This policy explains what information is processed and why.',
+      'Dear Darling is operated by the person you can reach at ${LegalCopy.contact}. This policy explains what information is processed and why.',
     ),
     LegalBlock(
       '2. Information we process',
@@ -285,7 +285,7 @@ const _english = LegalCopy(
     ),
     LegalBlock(
       '8. Age',
-      'Dearly is meant for people aged 14 and over, or the higher age your country sets. We do not knowingly collect personal information from younger children.',
+      'Dear Darling is meant for people aged 14 and over, or the higher age your country sets. We do not knowingly collect personal information from younger children.',
     ),
     LegalBlock(
       '9. Security',
@@ -303,17 +303,17 @@ const _english = LegalCopy(
 );
 
 const _japanese = LegalCopy(
-  updated: '最終更新: 2026年11月10日 · アプリ名: Dearly',
+  updated: '最終更新: 2026年11月10日 · アプリ名: ディアダーリン',
   termsHeading: '利用規約',
   privacyHeading: 'プライバシーポリシー',
   terms: [
     LegalBlock(
       '1. 適用',
-      'Dearly（以下「本サービス」）は、最初の起動時に同意画面で本規約とプライバシーポリシーに同意すると利用できます。',
+      'ディアダーリン（以下「本サービス」）は、最初の起動時に同意画面で本規約とプライバシーポリシーに同意すると利用できます。',
     ),
     LegalBlock(
       '2. サービス内容',
-      'Dearlyは、応援の文章、キャラクター、保存庫、ホーム画面ウィジェット、端末内の通知、招待した人とキャラクターや短い応援を共有する一緒ルームを提供します。一部の機能は無料です。任意の月額登録では広告をなくし、プレミアムの文章とキャラクターを開けます。機能の内容は変わることがあります。',
+      'ディアダーリンは、応援の文章、キャラクター、保存庫、ホーム画面ウィジェット、端末内の通知、招待した人とキャラクターや短い応援を共有する一緒ルームを提供します。一部の機能は無料です。任意の月額登録では広告をなくし、プレミアムの文章とキャラクターを開けます。機能の内容は変わることがあります。',
     ),
     LegalBlock(
       '3. アカウント',
@@ -366,7 +366,7 @@ const _japanese = LegalCopy(
   privacy: [
     LegalBlock(
       '1. 概要',
-      'Dearlyは ${LegalCopy.contact} に連絡できる運営者が提供します。この方針は、どの情報をなぜ取り扱うかを説明します。',
+      'ディアダーリンは ${LegalCopy.contact} に連絡できる運営者が提供します。この方針は、どの情報をなぜ取り扱うかを説明します。',
     ),
     LegalBlock(
       '2. 取り扱う情報',
@@ -418,7 +418,7 @@ const _japanese = LegalCopy(
     ),
     LegalBlock(
       '8. 利用年齢',
-      'Dearlyは14歳以上（お住まいの国でそれより高い年齢が定められている場合はその年齢以上）の方のためのサービスです。それ未満の子どもの個人情報を故意に収集することはありません。',
+      'ディアダーリンは14歳以上（お住まいの国でそれより高い年齢が定められている場合はその年齢以上）の方のためのサービスです。それ未満の子どもの個人情報を故意に収集することはありません。',
     ),
     LegalBlock(
       '9. 安全管理',

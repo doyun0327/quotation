@@ -1,0 +1,5 @@
+/* App name and permission texts for this language. */
+"CFBundleDisplayName" = "ディアダーリン";
+"CFBundleName" = "ディアダーリン";
+"NSCameraUsageDescription" = "ディアダーリンは、ウィジェットの背景写真を撮るときだけカメラを使います。";
+"NSPhotoLibraryUsageDescription" = "ディアダーリンは、選んだ写真をウィジェットの背景に使います。写真はこの端末にだけ残ります。";

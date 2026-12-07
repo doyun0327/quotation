@@ -413,9 +413,9 @@ struct TogetherWidgetView: View {
             Text(WidgetText.pick("방 ", "Room ", "ルーム") + String(slot + 1))
               .font(.system(size: 15, weight: .bold))
             Text(WidgetText.pick(
-              "Dearly에서 방을 만들면 여기에 보여요",
-              "Make a room in Dearly to show it here",
-              "Dearlyでルームを作るとここに表示されます"))
+              "디어달링에서 방을 만들면 여기에 보여요",
+              "Make a room in Dear Darling to show it here",
+              "ディアダーリンでルームを作るとここに表示されます"))
               .font(.system(size: 12))
               .foregroundStyle(.secondary)
           }

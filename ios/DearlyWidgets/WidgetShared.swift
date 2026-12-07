@@ -130,7 +130,7 @@ enum DearlyWidgetStore {
   }
 
   static func quote(at date: Date) -> String {
-    quoteLine(at: date)?.text ?? "Dearly"
+    quoteLine(at: date)?.text ?? WidgetText.pick("디어달링", "Dear Darling", "ディアダーリン")
   }
 
   private static func quoteSchedule() -> [QuoteLine] {
