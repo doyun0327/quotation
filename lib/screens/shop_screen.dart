@@ -548,6 +548,7 @@ class _ShopScreenState extends State<ShopScreen> {
       selected: selected == character.id,
       locked: !usable,
       seedCost: seedLocked ? SunflowerSeedsController.costPerCharacter : null,
+      premiumHint: seedLocked && character.pack == null,
       ad: characterController.canUnlockWithAd(character),
       favorite: characterController.isFavorite(character),
       accent: accent,
@@ -989,12 +990,17 @@ class _ShopTile extends StatelessWidget {
     required this.onTap,
     required this.onFavorite,
     this.seedCost,
+    this.premiumHint = false,
   });
 
   final AppCharacter character;
   final bool selected;
   final bool locked;
   final int? seedCost;
+
+  /// Standard character past the free videos: a small subscription line
+  /// under the seed price (special packs never open with a subscription).
+  final bool premiumHint;
   final bool ad;
   final bool favorite;
   final Color accent;
@@ -1064,30 +1070,61 @@ class _ShopTile extends StatelessWidget {
               if (locked && seedCost != null)
                 Positioned(
                   left: _cornerInset,
+                  right: _cornerInset,
                   bottom: _cornerInset,
-                  child: Container(
-                    height: _cornerSize,
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SunflowerIcon(size: 11),
-                        const SizedBox(width: 2),
-                        Text(
-                          '$seedCost',
-                          style: AppTheme.body.copyWith(
-                            fontSize: 10,
-                            height: 1,
-                            fontWeight: FontWeight.w900,
-                            color: accent,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        height: _cornerSize,
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SunflowerIcon(size: 11),
+                            const SizedBox(width: 2),
+                            Text(
+                              '$seedCost',
+                              style: AppTheme.body.copyWith(
+                                fontSize: 10,
+                                height: 1,
+                                fontWeight: FontWeight.w900,
+                                color: accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (premiumHint) ...[
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              AppStrings.current.shopTilePremiumHint,
+                              maxLines: 1,
+                              style: AppTheme.body.copyWith(
+                                fontSize: 8,
+                                height: 1.3,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.muted,
+                              ),
+                            ),
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               // A free video opens it: same corner and size as the seed price.

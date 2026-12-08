@@ -857,6 +857,8 @@ class AppStrings {
   );
   /// Corner mark on a locked tile a free video can open.
   String get shopAdBadge => _t('영상', 'Video', '動画');
+  String get shopTilePremiumHint =>
+      _t('구독하면 전부 열려요', 'All free with Premium', '登録で全部開放');
   String get shopAdLoading => _t(
     '영상을 불러오는 중이에요…',
     'Loading the video…',
