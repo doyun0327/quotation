@@ -718,7 +718,9 @@ class _ShopScreenState extends State<ShopScreen> {
     for (final j in mc.jobs) {
       if (j.status != 'rejected' && j.status != 'failed') continue;
       if (latestProblem == null ||
-          (j.createdAt ?? DateTime(0)).isAfter(latestProblem.createdAt ?? DateTime(0))) {
+          (j.createdAt ?? DateTime(0)).isAfter(
+            latestProblem.createdAt ?? DateTime(0),
+          )) {
         latestProblem = j;
       }
     }
@@ -736,28 +738,59 @@ class _ShopScreenState extends State<ShopScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(t.myCharacterTitle,
-                  style: AppTheme.body.copyWith(fontSize: 15, fontWeight: FontWeight.w900, color: accent)),
+              Text(
+                t.myCharacterTitle,
+                style: AppTheme.body.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  color: accent,
+                ),
+              ),
               const SizedBox(height: 4),
-              Text(status,
-                  style: AppTheme.body.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.muted)),
+              Text(
+                status,
+                style: AppTheme.body.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.muted,
+                ),
+              ),
               if (running.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Row(children: [
-                  SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: accent)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(t.myCharacterInProgress,
-                        style: AppTheme.body.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
-                  ),
-                ]),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        t.myCharacterInProgress,
+                        style: AppTheme.body.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ] else if (latestProblem != null) ...[
                 const SizedBox(height: 8),
                 Text(
                   latestProblem.status == 'failed'
                       ? t.myCharacterFailed
                       : t.myCharacterRejected(latestProblem.reason ?? ''),
-                  style: AppTheme.body.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: const Color(0xFFD9534F)),
+                  style: AppTheme.body.copyWith(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFFD9534F),
+                  ),
                 ),
               ],
             ],
@@ -776,7 +809,8 @@ class _ShopScreenState extends State<ShopScreen> {
               accent: accent,
               onTap: _busy || running.isNotEmpty ? null : _startMyCharacter,
             ),
-            for (final _ in running) _MakingTile(label: t.myCharacterMaking, accent: accent),
+            for (final _ in running)
+              _MakingTile(label: t.myCharacterMaking, accent: accent),
             for (final c in mine) _tile(c, selected, accent),
           ],
         ),
@@ -794,8 +828,14 @@ class _ShopScreenState extends State<ShopScreen> {
         builder: (context) => AlertDialog(
           content: Text(t.myCharacterNeedLogin, style: AppTheme.body),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.myCharacterConsentCancel)),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t.login)),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(t.myCharacterConsentCancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(t.login),
+            ),
           ],
         ),
       );
@@ -810,10 +850,19 @@ class _ShopScreenState extends State<ShopScreen> {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(t.myCharacterConsentTitle, style: AppTheme.body),
-          content: Text(t.myCharacterConsentBody, style: AppTheme.body.copyWith(fontSize: 14, height: 1.5)),
+          content: Text(
+            t.myCharacterConsentBody,
+            style: AppTheme.body.copyWith(fontSize: 14, height: 1.5),
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.myCharacterConsentCancel)),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t.myCharacterConsentAgree)),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(t.myCharacterConsentCancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(t.myCharacterConsentAgree),
+            ),
           ],
         ),
       );
@@ -824,33 +873,43 @@ class _ShopScreenState extends State<ShopScreen> {
     // Subscribers use this month's free one first, then seeds.
     final monthly = myCharacterController.monthlyFreeLeft;
     final balance = sunflowerSeedsController.balance;
+    final premium = membershipController.isPremium;
+    final enough = monthly || balance >= MyCharacterController.seedCost;
     if (!mounted) return;
-    if (!monthly && balance < MyCharacterController.seedCost) {
-      final topUp = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          content: Text(t.myCharacterNotEnoughSeeds, style: AppTheme.body),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.togetherCheerCancel)),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t.sunflowerSeedsTopUp)),
-          ],
-        ),
-      );
-      if (topUp == true && mounted) await _showSeedTopUp();
+    final choice = MyCharacterController.freeTest
+        ? 'make'
+        : await _showMyCharacterPay(
+            message: monthly
+                ? t.myCharacterUseMonthly
+                : enough
+                ? t.myCharacterUseSeeds(balance)
+                : t.myCharacterNotEnoughSeeds,
+            enough: enough,
+            offerSubscription: !premium,
+          );
+    if (!mounted) return;
+    if (choice == 'subscribe') {
+      if (!await suggestSignInBeforePurchase(context) || !mounted) return;
+      final subscribed = await runMonthlySubscription(context);
+      // Now this month's free one is there: start over with it.
+      if (subscribed && mounted) await _startMyCharacter();
       return;
     }
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(t.myCharacterTitle, style: AppTheme.body),
-        content: Text(monthly ? t.myCharacterUseMonthly : t.myCharacterUseSeeds(balance), style: AppTheme.body),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.togetherCheerCancel)),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t.myCharacterConfirm)),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
+    if (choice == 'seeds') {
+      final next = await _showSeedTopUp();
+      if (!mounted) return;
+      if (next == 'premium') {
+        if (!await suggestSignInBeforePurchase(context) || !mounted) return;
+        if (await runMonthlySubscription(context) && mounted) {
+          await _startMyCharacter();
+        }
+      } else if (sunflowerSeedsController.balance >=
+          MyCharacterController.seedCost) {
+        await _startMyCharacter();
+      }
+      return;
+    }
+    if (choice != 'make') return;
 
     // Already compressed by the picker so it fits one Firestore document.
     final picked = await ImagePicker().pickImage(
@@ -872,7 +931,11 @@ class _ShopScreenState extends State<ShopScreen> {
 
     setState(() => _busy = true);
     try {
-      await myCharacterController.request(photo: bytes, crop: box, monthly: monthly);
+      await myCharacterController.request(
+        photo: bytes,
+        crop: box,
+        monthly: monthly,
+      );
     } catch (e) {
       debugPrint('my character request: $e');
       if (mounted) {
@@ -887,15 +950,149 @@ class _ShopScreenState extends State<ShopScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(t.myCharacterStartedTitle, style: AppTheme.body),
-        content: Text(t.myCharacterStartedBody, style: AppTheme.body.copyWith(fontSize: 14, height: 1.5)),
+        content: Text(
+          t.myCharacterStartedBody,
+          style: AppTheme.body.copyWith(fontSize: 14, height: 1.5),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(t.premiumLockedDismiss)),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(t.premiumLockedDismiss),
+          ),
         ],
       ),
     );
   }
 
   static const _myCharacterConsentKey = 'my_character_photo_consent';
+
+  /// How to pay for a photo character. Closed with the X. Returns 'make'
+  /// (enough seeds or the free monthly one), 'subscribe', 'seeds', or null.
+  Future<String?> _showMyCharacterPay({
+    required String message,
+    required bool enough,
+    required bool offerSubscription,
+  }) {
+    return showDialog<String>(
+      context: context,
+      builder: (context) {
+        final t = AppStrings.current;
+        final accent = context.palette.accent;
+        final big = FilledButton.styleFrom(
+          backgroundColor: accent,
+          minimumSize: const Size.fromHeight(50),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        );
+        final bold = AppTheme.body.copyWith(
+          fontSize: 16,
+          fontWeight: FontWeight.w900,
+          color: Colors.white,
+        );
+        return Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 22, 22, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      t.myCharacterTitle,
+                      textAlign: TextAlign.center,
+                      style: AppTheme.body.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: AppTheme.body.copyWith(fontSize: 14, height: 1.5),
+                    ),
+                    if (!enough && offerSubscription) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        t.myCharacterSubscribeHint,
+                        textAlign: TextAlign.center,
+                        style: AppTheme.body.copyWith(
+                          fontSize: 14,
+                          height: 1.5,
+                          color: accent,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    if (enough) ...[
+                      FilledButton(
+                        style: big,
+                        onPressed: () => Navigator.pop(context, 'make'),
+                        child: Text(t.myCharacterConfirm, style: bold),
+                      ),
+                      const SizedBox(height: 6),
+                    ] else ...[
+                      if (offerSubscription) ...[
+                        FilledButton(
+                          style: big,
+                          onPressed: () => Navigator.pop(context, 'subscribe'),
+                          child: Text(t.shopSubscribe, style: bold),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: accent,
+                          side: BorderSide(color: accent, width: 1.5),
+                          minimumSize: const Size.fromHeight(50),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(context, 'seeds'),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SunflowerIcon(size: 18),
+                            const SizedBox(width: 6),
+                            Text(
+                              t.myCharacterBuySeeds,
+                              style: AppTheme.body.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  icon: const Icon(Icons.close_rounded, color: AppColors.muted),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1045,7 +1242,11 @@ class _ShopScreenState extends State<ShopScreen> {
 
 /// First tile of "내 캐릭터": start making one from a photo.
 class _MakeTile extends StatelessWidget {
-  const _MakeTile({required this.label, required this.accent, required this.onTap});
+  const _MakeTile({
+    required this.label,
+    required this.accent,
+    required this.onTap,
+  });
   final String label;
   final Color accent;
   final VoidCallback? onTap;
@@ -1061,18 +1262,30 @@ class _MakeTile extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.4),
+            border: Border.all(
+              color: accent.withValues(alpha: 0.5),
+              width: 1.4,
+            ),
           ),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.add_a_photo_outlined, color: onTap == null ? AppColors.muted : accent, size: 26),
+                Icon(
+                  Icons.add_a_photo_outlined,
+                  color: onTap == null ? AppColors.muted : accent,
+                  size: 26,
+                ),
                 const SizedBox(height: 6),
-                Text(label,
-                    textAlign: TextAlign.center,
-                    style: AppTheme.body.copyWith(
-                        fontSize: 12, fontWeight: FontWeight.w800, color: onTap == null ? AppColors.muted : accent)),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: AppTheme.body.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: onTap == null ? AppColors.muted : accent,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1100,9 +1313,20 @@ class _MakingTile extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: accent)),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.4, color: accent),
+            ),
             const SizedBox(height: 8),
-            Text(label, style: AppTheme.body.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.muted)),
+            Text(
+              label,
+              style: AppTheme.body.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: AppColors.muted,
+              ),
+            ),
           ],
         ),
       ),

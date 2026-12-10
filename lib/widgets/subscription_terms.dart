@@ -29,10 +29,13 @@ class _SubscriptionTermsState extends State<SubscriptionTerms> {
   // iPhone: Apple's standard EULA (same link goes in the App Store
   // description). Elsewhere: the app's own terms page.
   static Uri get _termsUrl => defaultTargetPlatform == TargetPlatform.iOS
-      ? Uri.parse('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/')
+      ? Uri.parse(
+          'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
+        )
       : Uri.parse('https://dearly-cf730.web.app/terms.html');
-  static final Uri _privacyUrl =
-      Uri.parse('https://dearly-cf730.web.app/privacy.html');
+  static final Uri _privacyUrl = Uri.parse(
+    'https://dearly-cf730.web.app/privacy.html',
+  );
 
   static String get _store =>
       defaultTargetPlatform == TargetPlatform.iOS ? 'App Store' : 'Google Play';
@@ -62,7 +65,9 @@ class _SubscriptionTermsState extends State<SubscriptionTerms> {
               decoration: BoxDecoration(
                 color: palette.accent.withValues(alpha: 0.07),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: palette.accent.withValues(alpha: 0.22)),
+                border: Border.all(
+                  color: palette.accent.withValues(alpha: 0.22),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,7 +115,9 @@ class _SubscriptionTermsState extends State<SubscriptionTerms> {
                 _LegalLink(
                   label: t.termsTitle,
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const LegalScreen()),
+                    MaterialPageRoute<void>(
+                      builder: (_) => const LegalScreen(),
+                    ),
                   ),
                 ),
               ],
@@ -213,19 +220,23 @@ class _BenefitGrid extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var c = 0; c < perRow; c++) ...[
-                  if (c > 0) const SizedBox(width: 5),
-                  Expanded(
-                    child: c >= rows[r].length
-                        ? const SizedBox.shrink()
-                        : perRow > 1
-                            ? _chip(rows[r][c])
-                            : Align(
-                                alignment: Alignment.centerLeft,
-                                child: _chip(rows[r][c]),
-                              ),
-                  ),
-                ],
+                // A lone last chip in a two-up grid takes the whole row.
+                if (perRow > 1 && rows[r].length == 1)
+                  Expanded(child: _chip(rows[r][0]))
+                else
+                  for (var c = 0; c < perRow; c++) ...[
+                    if (c > 0) const SizedBox(width: 5),
+                    Expanded(
+                      child: c >= rows[r].length
+                          ? const SizedBox.shrink()
+                          : perRow > 1
+                          ? _chip(rows[r][c])
+                          : Align(
+                              alignment: Alignment.centerLeft,
+                              child: _chip(rows[r][c]),
+                            ),
+                    ),
+                  ],
               ],
             ),
           ),
@@ -237,11 +248,7 @@ class _BenefitGrid extends StatelessWidget {
 
 /// [message] above the plan terms, for a subscribe prompt's dialog content.
 class SubscriptionPromptBody extends StatelessWidget {
-  const SubscriptionPromptBody({
-    super.key,
-    required this.message,
-    this.style,
-  });
+  const SubscriptionPromptBody({super.key, required this.message, this.style});
 
   final String message;
   final TextStyle? style;

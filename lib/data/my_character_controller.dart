@@ -21,7 +21,12 @@ class MyCharacter {
 /// A generation the user asked for that has not produced a character yet
 /// (or just failed).
 class MyCharacterJob {
-  const MyCharacterJob({required this.id, required this.status, this.reason, this.createdAt});
+  const MyCharacterJob({
+    required this.id,
+    required this.status,
+    this.reason,
+    this.createdAt,
+  });
   final String id;
 
   /// requested, charging, running, done, rejected, failed.
@@ -29,7 +34,8 @@ class MyCharacterJob {
   final String? reason;
   final DateTime? createdAt;
 
-  bool get inProgress => status == 'requested' || status == 'charging' || status == 'running';
+  bool get inProgress =>
+      status == 'requested' || status == 'charging' || status == 'running';
 }
 
 /// Generated characters: the user's own list and jobs, and a file cache of
@@ -40,6 +46,11 @@ class MyCharacterJob {
 class MyCharacterController extends ChangeNotifier {
   static const prefix = 'my_';
   static const seedCost = 6;
+
+  /// TESTING ONLY: true skips the payment step (the server's FREE_TEST
+  /// in functions_ai/main.py charges nothing). Set both back to false
+  /// before this ships.
+  static const freeTest = true;
 
   final _db = FirebaseFirestore.instance;
   Directory? _dir;
@@ -63,7 +74,8 @@ class MyCharacterController extends ChangeNotifier {
   bool owns(String id) => _mine.any((c) => c.id == id);
 
   /// Subscribers get one free generation a month (server counts in KST).
-  bool get monthlyFreeLeft => membershipController.isPremium && _monthlyUsed < 1;
+  bool get monthlyFreeLeft =>
+      membershipController.isPremium && _monthlyUsed < 1;
 
   static String get _month {
     final kst = DateTime.now().toUtc().add(const Duration(hours: 9));
@@ -76,9 +88,13 @@ class MyCharacterController extends ChangeNotifier {
     if (!_dir!.existsSync()) _dir!.createSync(recursive: true);
     for (final f in _dir!.listSync().whereType<File>()) {
       final name = f.uri.pathSegments.last;
-      if (name.endsWith('.png')) _paths[name.substring(0, name.length - 4)] = f.path;
+      if (name.endsWith('.png')) {
+        _paths[name.substring(0, name.length - 4)] = f.path;
+      }
     }
-    _authSub = FirebaseAuth.instance.authStateChanges().listen((_) => _listen());
+    _authSub = FirebaseAuth.instance.authStateChanges().listen(
+      (_) => _listen(),
+    );
     _listen();
   }
 
@@ -94,46 +110,108 @@ class MyCharacterController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    _subs.add(_db.collection('myCharacters').where('uid', isEqualTo: uid).snapshots().listen((snap) {
-      final list = [
-        for (final d in snap.docs)
-          MyCharacter(
-            id: d.id,
-            url: (d.data()['url'] as String?) ?? '',
-            createdAt: (d.data()['createdAt'] as Timestamp?)?.toDate(),
-          ),
-      ]..sort((a, b) => (b.createdAt ?? DateTime(2100)).compareTo(a.createdAt ?? DateTime(2100)));
-      _mine = list;
-      listLoaded = true;
-      for (final c in list) {
-        unawaited(_download(c.id, c.url));
+    _subs.add(
+      _db
+          .collection('myCharacters')
+          .where('uid', isEqualTo: uid)
+          .snapshots()
+          .listen((snap) {
+            final list =
+                [
+                  for (final d in snap.docs)
+                    MyCharacter(
+                      id: d.id,
+                      url: (d.data()['url'] as String?) ?? '',
+                      createdAt: (d.data()['createdAt'] as Timestamp?)
+                          ?.toDate(),
+                    ),
+                ]..sort(
+                  (a, b) => (b.createdAt ?? DateTime(2100)).compareTo(
+                    a.createdAt ?? DateTime(2100),
+                  ),
+                );
+            _mine = list;
+            listLoaded = true;
+            for (final c in list) {
+              unawaited(_download(c.id, c.url));
+            }
+            notifyListeners();
+          }, onError: (e) => debugPrint('myCharacters: $e')),
+    );
+    _subs.add(
+      _db
+          .collection('myCharacterJobs')
+          .where('uid', isEqualTo: uid)
+          .snapshots()
+          .listen((snap) {
+            final cutoff = DateTime.now().subtract(const Duration(days: 2));
+            final before = {for (final j in _jobs) j.id: j.status};
+            final next = <String, String>{
+              for (final d in snap.docs)
+                d.id: (d.data()['status'] as String?) ?? '',
+            };
+            // The server took or gave back seeds: catch the balance up.
+            if (next.entries.any(
+              (e) => before[e.key] != e.value && e.value != 'requested',
+            )) {
+              unawaited(sunflowerSeedsController.sync());
+            }
+            _jobs = [
+              for (final d in snap.docs)
+                if (((d.data()['createdAt'] as Timestamp?)?.toDate() ??
+                        DateTime.now())
+                    .isAfter(cutoff))
+                  MyCharacterJob(
+                    id: d.id,
+                    status: (d.data()['status'] as String?) ?? 'requested',
+                    reason: d.data()['reason'] as String?,
+                    createdAt: (d.data()['createdAt'] as Timestamp?)?.toDate(),
+                  ),
+            ];
+            notifyListeners();
+          }, onError: (e) => debugPrint('myCharacterJobs: $e')),
+    );
+    _subs.add(
+      _db.collection('myCharacterQuota').doc(uid).snapshots().listen((snap) {
+        _monthlyUsed =
+            ((snap.data() ?? const {})[_month] as num?)?.toInt() ?? 0;
+        notifyListeners();
+      }, onError: (e) => debugPrint('myCharacterQuota: $e')),
+    );
+  }
+
+  /// The download folder; works before [load] (the background push isolate
+  /// never calls it) by finding files already on disk.
+  Future<Directory> _folder() async {
+    if (_dir != null) return _dir!;
+    final base = await getApplicationSupportDirectory();
+    final dir = Directory('${base.path}/my_characters');
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    _dir = dir;
+    return dir;
+  }
+
+  /// Makes sure each photo character in [ids] is on this phone, downloading
+  /// the missing ones and waiting for them. Home widgets call this before
+  /// they draw, so a friend's character is never drawn as the default
+  /// just because the app has not shown it yet (or runs in the background).
+  Future<void> ensureFiles(Iterable<String> ids) async {
+    final wanted = ids.where(isMine).toSet();
+    if (wanted.isEmpty) return;
+    try {
+      final dir = await _folder();
+      for (final id in wanted) {
+        if (_paths.containsKey(id)) continue;
+        final file = File('${dir.path}/$id.png');
+        if (file.existsSync()) {
+          _paths[id] = file.path;
+          continue;
+        }
+        await _resolve(id);
       }
-      notifyListeners();
-    }, onError: (e) => debugPrint('myCharacters: $e')));
-    _subs.add(_db.collection('myCharacterJobs').where('uid', isEqualTo: uid).snapshots().listen((snap) {
-      final cutoff = DateTime.now().subtract(const Duration(days: 2));
-      final before = {for (final j in _jobs) j.id: j.status};
-      final next = <String, String>{for (final d in snap.docs) d.id: (d.data()['status'] as String?) ?? ''};
-      // The server took or gave back seeds: catch the balance up.
-      if (next.entries.any((e) => before[e.key] != e.value && e.value != 'requested')) {
-        unawaited(sunflowerSeedsController.sync());
-      }
-      _jobs = [
-        for (final d in snap.docs)
-          if (((d.data()['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now()).isAfter(cutoff))
-            MyCharacterJob(
-              id: d.id,
-              status: (d.data()['status'] as String?) ?? 'requested',
-              reason: d.data()['reason'] as String?,
-              createdAt: (d.data()['createdAt'] as Timestamp?)?.toDate(),
-            ),
-      ];
-      notifyListeners();
-    }, onError: (e) => debugPrint('myCharacterJobs: $e')));
-    _subs.add(_db.collection('myCharacterQuota').doc(uid).snapshots().listen((snap) {
-      _monthlyUsed = ((snap.data() ?? const {})[_month] as num?)?.toInt() ?? 0;
-      notifyListeners();
-    }, onError: (e) => debugPrint('myCharacterQuota: $e')));
+    } catch (e) {
+      debugPrint('ensureFiles: $e');
+    }
   }
 
   /// Local PNG of a generated character, or null until it is downloaded.
@@ -146,7 +224,9 @@ class MyCharacterController extends ChangeNotifier {
   }
 
   Future<void> _resolve(String id) async {
-    if (_loading.contains(id) || FirebaseAuth.instance.currentUser == null) return;
+    if (_loading.contains(id) || FirebaseAuth.instance.currentUser == null) {
+      return;
+    }
     _loading.add(id);
     try {
       final doc = await _db.collection('myCharacters').doc(id).get();
@@ -178,7 +258,11 @@ class MyCharacterController extends ChangeNotifier {
   /// Files a generation. [photo] is the picked (already compressed) image,
   /// [crop] the person's box in 0..1 of it. The server charges, generates
   /// and pushes the result; this only writes the request.
-  Future<void> request({required Uint8List photo, required Rect crop, required bool monthly}) async {
+  Future<void> request({
+    required Uint8List photo,
+    required Rect crop,
+    required bool monthly,
+  }) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) throw StateError('not_signed_in');
     await _db.collection('myCharacterJobs').add({
@@ -186,7 +270,12 @@ class MyCharacterController extends ChangeNotifier {
       'status': 'requested',
       'pay': monthly ? 'monthly' : 'seeds',
       'photo': Blob(photo),
-      'crop': {'x': crop.left, 'y': crop.top, 'w': crop.width, 'h': crop.height},
+      'crop': {
+        'x': crop.left,
+        'y': crop.top,
+        'w': crop.width,
+        'h': crop.height,
+      },
       'createdAt': FieldValue.serverTimestamp(),
     });
   }

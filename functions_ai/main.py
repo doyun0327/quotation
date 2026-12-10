@@ -33,6 +33,10 @@ REVENUECAT_SECRET_KEY = SecretParam('REVENUECAT_SECRET_KEY')
 
 SEED_COST = 6
 MONTHLY_FREE = 1
+# TESTING ONLY: True makes every generation free (nothing is charged or
+# refunded). Set back to False and redeploy before the feature ships;
+# the app has a matching switch (MyCharacterController.freeTest).
+FREE_TEST = True
 # RevenueCat entitlements that mean "subscribed": Android, App Store.
 ENTITLEMENTS = ('premium', 'dearly_pro')
 KST = timezone(timedelta(hours=9))
@@ -69,6 +73,8 @@ def _subscribed(uid):
 
 def _charge(db, uid, pay, month):
     """Takes the monthly use or the seeds, or raises Rejected."""
+    if FREE_TEST:
+        return
     if pay == 'monthly':
         if not _subscribed(uid):
             raise Rejected('not_subscribed')
@@ -94,6 +100,8 @@ def _charge(db, uid, pay, month):
 
 
 def _refund(db, uid, pay, month):
+    if FREE_TEST:
+        return
     if pay == 'monthly':
         db.collection('myCharacterQuota').document(uid).set(
             {month: firestore.Increment(-1)}, merge=True)

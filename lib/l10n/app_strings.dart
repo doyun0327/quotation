@@ -829,6 +829,12 @@ class AppStrings {
         '種が足りません。ハムスターを作るには種が6個必要です。',
       );
   String get myCharacterConfirm => _t('만들기', 'Make', '作る');
+  String get myCharacterSubscribeHint => _t(
+        '구독하면 매달 1번 무료로 만들 수 있어요!',
+        'Subscribers make one free every month!',
+        '登録すると毎月1回無料で作れます！',
+      );
+  String get myCharacterBuySeeds => _t('해씨 충전하기', 'Get sunflower seeds', '種をチャージ');
   String get myCharacterNeedLogin => _t(
         '내 햄찌는 계정에 저장되고 완성 알림도 계정으로 받아요. 로그인 후 만들 수 있어요.',
         'Your hamster is saved to your account and the ready notice goes there too. Sign in to make one.',
@@ -1371,13 +1377,17 @@ class AppStrings {
   /// the code: categories and decorating
   /// (membershipController.hasPremiumContent), standard characters
   /// (characterController.isUsable; packs excluded, hence "기본" /
-  /// "standard" / "基本": keep that word) and
-  /// no banner (main.dart showAd).
+  /// "standard" / "基本": keep that word),
+  /// no banner (main.dart showAd) and one photo hamster a month
+  /// (myCharacterController.monthlyFreeLeft). An odd last one in Korean
+  /// spans the row.
   List<String> get subscriptionBenefits => [
     _t('명언 전체 카테고리 해제', 'Unlock all quote categories', '名言の全カテゴリーを解放'),
     _t('기본 캐릭터 전체 해제', 'Unlock all standard characters', '基本キャラクターをすべて解放'),
     _t('위젯 꾸미기 전체 기능', 'Every widget decorating feature', 'ウィジェット装飾の全機能'),
     _t('배너 광고 제거', 'No banner ads', 'バナー広告なし'),
+    // functions_ai: one free photo character a month (KST month).
+    _t('내 햄찌 생성권 매달 1회', 'Make your own hamster once a month', 'マイハムスター作成 毎月1回'),
   ];
   String subscriptionPriceLine(String price) =>
       _t('월 $price', '$price / month', '月額 $price');

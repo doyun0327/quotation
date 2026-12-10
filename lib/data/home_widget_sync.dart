@@ -11,6 +11,7 @@ import 'package:quotation/data/push_trace.dart';
 import 'package:quotation/data/blocked_users_controller.dart';
 import 'package:quotation/data/auth_controller.dart';
 import 'package:quotation/data/character_controller.dart';
+import 'package:quotation/data/my_character_controller.dart';
 import 'package:quotation/data/together_bubble.dart';
 import 'package:quotation/data/together_crowd_layout.dart';
 import 'package:quotation/data/together_sticker.dart';
@@ -123,11 +124,13 @@ abstract final class HomeWidgetSync {
   static const keySubCategoryId = 'subCategoryId';
   static const keyCategoryTitle = 'categoryTitle';
   static const keyQuotePool = 'quotePool';
+
   /// JSON list of {i, t, c, s} for consecutive half-hour slots, starting at
   /// [keyQuoteScheduleStart] (slot = epoch ms ~/ 30 min). Widgets pick the
   /// entry for the current slot on their own between app launches.
   static const keyQuoteSchedule = 'quoteSchedule';
   static const keyQuoteScheduleStart = 'quoteScheduleStart';
+
   /// Three days of half-hour slots.
   static const _quoteScheduleLength = 144;
 
@@ -304,8 +307,7 @@ abstract final class HomeWidgetSync {
     final categoryId = selectionController.mainCategoryId;
     final categoryTitle = AppStrings.current.mainCategoryTitle(categoryId);
     final palette = themeController.palette;
-    final schedule =
-        selectionController.upcomingSchedule(_quoteScheduleLength);
+    final schedule = selectionController.upcomingSchedule(_quoteScheduleLength);
     // The current slot shows what the app shows (a date-tap reshuffle too).
     final scheduleJson = [
       {
@@ -542,6 +544,17 @@ abstract final class HomeWidgetSync {
       if (reloadFromPrefs) {
         await ddayController.reloadOffsetsFromPrefs();
       }
+      // Photo characters (mine or a friend's) come from the server: have
+      // their PNGs on the phone before drawing, or the default stands in.
+      await myCharacterController
+          .ensureFiles([
+            characterController.character.id,
+            for (final item in ddayController.items) ...[
+              ddayController.meCharacterIdForRoom(item.id),
+              for (final friend in item.friends) friend.characterId,
+            ],
+          ])
+          .timeout(const Duration(seconds: 10), onTimeout: () {});
       await _saveDday();
     } catch (e) {
       unawaited(PushTrace.add('save widget failed: $e'));
@@ -1588,7 +1601,8 @@ abstract final class HomeWidgetSync {
       textY: ddayController.textOffsetYForRoom(item.id).toDouble(),
       textRotation: ddayController.textRotationForRoom(item.id).toDouble(),
       textFont: ddayController.textFontForRoom(item.id),
-      bgAsset: WidgetAlbumBackground.resolvedAsset(
+      bgAsset:
+          WidgetAlbumBackground.resolvedAsset(
             themeId: ddayController.bgThemeForRoom(item.id),
             roomId: item.id,
           ) ??
