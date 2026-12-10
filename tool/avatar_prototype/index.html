@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>햄찌 캐릭터 만들기 시험판</title>
+<style>
+  :root {
+    --bg: #f3f7fd;
+    --card: #ffffff;
+    --ink: #2c3340;
+    --muted: #7b8496;
+    --accent: #5b8def;
+    --line: #dfe7f3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+    padding: 20px 16px 40px;
+  }
+  h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  .lead { margin: 0 0 18px; color: var(--muted); font-size: .9rem; line-height: 1.5; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  .main { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+  }
+  .stage { flex: 0 0 auto; text-align: center; }
+  #view {
+    width: 384px; max-width: 100%;
+    image-rendering: pixelated;
+    background:
+      repeating-conic-gradient(#eef2f8 0% 25%, #f8fafd 0% 50%) 0 0 / 24px 24px;
+    border-radius: 12px;
+  }
+  .controls { flex: 1 1 320px; min-width: 0; }
+  .row { margin-bottom: 14px; }
+  .row h3 { font-size: .85rem; margin: 0 0 6px; color: var(--muted); font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip {
+    border: 1.5px solid var(--line);
+    background: #fff;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: .85rem;
+    cursor: pointer;
+    color: var(--ink);
+  }
+  .chip.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  input[type=color] {
+    width: 34px; height: 30px; border: 1px solid var(--line);
+    border-radius: 8px; padding: 2px; background: #fff; cursor: pointer;
+  }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; justify-content: center; }
+  button.act {
+    border: 0; border-radius: 12px; padding: 10px 14px; font-weight: 700;
+    background: var(--accent); color: #fff; cursor: pointer; font-size: .9rem;
+  }
+  button.act.ghost { background: #fff; color: var(--accent); border: 1.5px solid var(--accent); }
+  .photo { margin-top: 18px; }
+  .photo .targets { margin: 8px 0; }
+  #photo { max-width: 100%; border-radius: 10px; cursor: crosshair; display: none; }
+  .hint { font-size: .8rem; color: var(--muted); line-height: 1.5; margin: 6px 0 0; }
+  .mixes { margin-top: 18px; }
+  .mixes .grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .mixes canvas {
+    width: 128px; height: 128px; image-rendering: pixelated;
+    background: #f8fafd; border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
+  }
+  .swatch { display: inline-block; width: 18px; height: 18px; border-radius: 5px; border: 1px solid #0002; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>햄찌 캐릭터 만들기 · 시험판</h1>
+  <p class="lead">
+    모양은 미리 그린 파츠에서 고르고, <b>색은 하나만 고르면</b> 외곽선·밝은 면·그림자가 자동으로 만들어져요.<br />
+    실제 앱에서는 AI가 사진을 보고 모양과 색을 골라 주는 부분을, 여기서는 아래 <b>사진에서 색 뽑기</b>로 흉내 내요.
+  </p>
+
+  <div class="main">
+    <div class="card stage">
+      <canvas id="view" width="64" height="64"></canvas>
+      <div class="btns">
+        <button class="act ghost" id="random">랜덤으로 섞기</button>
+        <button class="act" id="save">PNG 저장 (640×640)</button>
+      </div>
+    </div>
+
+    <div class="card controls" id="controls"></div>
+  </div>
+
+  <div class="card photo">
+    <h3 style="margin:0 0 6px;font-size:.95rem">사진에서 색 뽑기</h3>
+    <input type="file" id="file" accept="image/*" />
+    <div class="chips targets" id="targets"></div>
+    <canvas id="photo"></canvas>
+    <p class="hint">사진을 올리고, 위에서 바꿀 부분(머리, 상의…)을 고른 다음 사진에서 그 부분을 누르면 그 색이 입혀져요. 사진은 이 브라우저 안에서만 쓰고 어디에도 보내지 않아요.</p>
+  </div>
+
+  <div class="card mixes">
+    <h3 style="margin:0 0 10px;font-size:.95rem">같은 파츠, 다른 색 조합 (눌러서 가져오기)</h3>
+    <div class="grid" id="mixes"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var W = 64, H = 64;
+
+  // ---------------------------------------------------------------- colors
+  function hexToRgb(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgbToHex(c) {
+    return '#' + c.map(function (v) {
+      v = Math.max(0, Math.min(255, Math.round(v)));
+      return (v < 16 ? '0' : '') + v.toString(16);
+    }).join('');
+  }
+  function rgbToHsl(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+      var d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h, s, l];
+  }
+  function hslToRgb(h, s, l) {
+    h = ((h % 1) + 1) % 1;
+    s = Math.max(0, Math.min(1, s));
+    l = Math.max(0, Math.min(1, l));
+    function f(n) {
+      var k = (n + h * 12) % 12;
+      var a = s * Math.min(l, 1 - l);
+      return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+    }
+    return [f(0), f(8), f(4)];
+  }
+  // One picked color → outline, shadow, base, light. Shadows lean a little
+  // toward blue/purple and lights toward yellow, like hand-made pixel art.
+  function ramp(hex) {
+    var base = hexToRgb(hex);
+    var hsl = rgbToHsl(base);
+    var h = hsl[0], s = hsl[1], l = hsl[2];
+    function shiftHue(toward, amt) {
+      var d = ((toward - h + 1.5) % 1) - 0.5;
+      return h + d * amt;
+    }
+    return {
+      light: hslToRgb(shiftHue(0.13, 0.06), s * 0.95, Math.min(0.97, l + 0.11)),
+      base: base,
+      dark: hslToRgb(shiftHue(0.72, 0.06), Math.min(1, s * 1.08 + 0.04), Math.max(0.05, l - 0.13)),
+      out: hslToRgb(shiftHue(0.72, 0.08), Math.min(1, s * 0.85 + 0.05), Math.max(0.05, l * 0.36)),
+    };
+  }
+  var SKIN = { light: hexToRgb('#fff3ea'), base: hexToRgb('#ffe1d0'), dark: hexToRgb('#f4c3ad'), out: hexToRgb('#7a4b3f') };
+  var EAR = ramp('#c98a5c');
+  var PINK = hexToRgb('#ffaebb');
+  var EYE = hexToRgb('#3a2620');
+  var WHITE = [255, 255, 255];
+
+  // ----------------------------------------------------------------- masks
+  function mask() { return new Uint8Array(W * H); }
+  function has(m, x, y) { return x >= 0 && y >= 0 && x < W && y < H && m[y * W + x] === 1; }
+  function put(m, x, y) { if (x >= 0 && y >= 0 && x < W && y < H) m[y * W + x] = 1; }
+  function del(m, x, y) { if (x >= 0 && y >= 0 && x < W && y < H) m[y * W + x] = 0; }
+  function ellipse(m, cx, cy, rx, ry) {
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
+      if (dx * dx + dy * dy <= 1) put(m, x, y);
+    }
+    return m;
+  }
+  function inEllipse(x, y, cx, cy, rx, ry) {
+    var dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
+    return dx * dx + dy * dy <= 1;
+  }
+  function rect(m, x0, y0, x1, y1) {
+    for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) put(m, x, y);
+    return m;
+  }
+
+  // ---------------------------------------------------------------- canvas
+  function newPixels() { return new Array(W * H).fill(null); }
+  // Cel shading from the shape itself: edge = outline, the side facing
+  // down-right = shadow, the side facing up-left = light.
+  function paint(px, m, r, extra) {
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      if (!has(m, x, y)) continue;
+      var edge = !has(m, x - 1, y) || !has(m, x + 1, y) || !has(m, x, y - 1) || !has(m, x, y + 1);
+      var c;
+      if (edge) c = r.out;
+      else if (!has(m, x + 1, y + 2) || !has(m, x + 2, y + 1)) c = r.dark;
+      else if (!has(m, x - 1, y - 2) || !has(m, x - 2, y - 1)) c = r.light;
+      else c = r.base;
+      if (extra) c = extra(x, y, c, edge) || c;
+      px[y * W + x] = c;
+    }
+  }
+  function dot(px, x, y, c) { if (x >= 0 && y >= 0 && x < W && y < H) px[y * W + x] = c; }
+
+  // ----------------------------------------------------------------- parts
+  var HAIR = {
+    bob: { name: '단발' },
+    long: { name: '긴 생머리' },
+    short: { name: '짧은 머리' },
+  };
+  var TOP = {
+    tee: { name: '티셔츠' },
+    stripe: { name: '줄무늬 티' },
+    hoodie: { name: '후드티' },
+  };
+  var GLASSES = {
+    none: { name: '없음' },
+    round: { name: '동그란 안경' },
+    square: { name: '네모 안경' },
+  };
+  var ACC = {
+    none: { name: '없음' },
+    ribbon: { name: '리본' },
+    pin: { name: '하트 핀' },
+  };
+
+  function fringe(style, x) {
+    if (style === 'bob') return 17 + ((x >> 1) % 2);
+    if (style === 'short') return 14 + [0, 2, 1, 3, 1][x % 5];
+    // long: swept to one side
+    return Math.min(20, 13 + Math.floor(Math.max(0, x - 17) * 0.3));
+  }
+
+  function draw(state) {
+    var px = newPixels();
+    var hairR = ramp(state.hairColor);
+    var topR = ramp(state.topColor);
+    var stripeR = ramp(state.stripeColor);
+    var pantsR = ramp(state.pantsColor);
+    var glassR = ramp(state.glassesColor);
+    var accR = ramp(state.accColor);
+
+    // Long hair falls behind everything.
+    if (state.hair === 'long') {
+      var back = mask();
+      ellipse(back, 32, 22, 20, 17);
+      ellipse(back, 32, 33, 20, 19);
+      for (var y = 52; y < H; y++) for (var x = 0; x < W; x++) del(back, x, y);
+      paint(px, back, hairR);
+    }
+
+    // Hamster ears.
+    var ears = mask();
+    ellipse(ears, 16.5, 11.5, 5.5, 5.5);
+    ellipse(ears, 47.5, 11.5, 5.5, 5.5);
+    paint(px, ears, EAR);
+    var inner = mask();
+    ellipse(inner, 16.5, 12, 2.6, 2.6);
+    ellipse(inner, 47.5, 12, 2.6, 2.6);
+    for (var i = 0; i < W * H; i++) if (inner[i]) px[i] = PINK;
+
+    // Hood behind the head.
+    if (state.top === 'hoodie') {
+      var hood = mask();
+      ellipse(hood, 32, 38, 12, 3.6);
+      paint(px, hood, { light: topR.base, base: topR.dark, dark: topR.dark, out: topR.out });
+    }
+
+    // Pants and shoes.
+    var pants = mask();
+    rect(pants, 24, 48, 40, 51);
+    rect(pants, 25, 51, 31, 58);
+    rect(pants, 33, 51, 39, 58);
+    paint(px, pants, pantsR, function (x, y, c, edge) {
+      // The gap between the legs.
+      if (!edge && x === 32 && y >= 50) return pantsR.dark;
+    });
+    var shoes = mask();
+    rect(shoes, 24, 58, 31, 61);
+    rect(shoes, 33, 58, 40, 61);
+    var shoeR = ramp('#4a3a36');
+    paint(px, shoes, shoeR, function (x, y, c, edge) {
+      if (!edge && y === 60) return WHITE;
+    });
+
+    // Arms and hands (skin), under the sleeves.
+    var arms = mask();
+    rect(arms, 19, 40, 22, 48);
+    rect(arms, 42, 40, 45, 48);
+    ellipse(arms, 20.8, 49.4, 2.4, 2.2);
+    ellipse(arms, 43.2, 49.4, 2.4, 2.2);
+    paint(px, arms, SKIN);
+
+    // Top.
+    var top = mask();
+    rect(top, 23, 37, 41, 49);
+    var sleeveEnd = state.top === 'hoodie' ? 48 : 44;
+    rect(top, 19, 38, 23, sleeveEnd);
+    rect(top, 41, 38, 45, sleeveEnd);
+    paint(px, top, topR, function (x, y, c, edge) {
+      if (edge) return;
+      if (state.top === 'stripe' && (y - 38) % 4 < 2) {
+        if (c === topR.light) return stripeR.light;
+        if (c === topR.dark) return stripeR.dark;
+        return stripeR.base;
+      }
+      if (state.top === 'hoodie') {
+        // Pocket and strings.
+        if (y === 45 && x >= 27 && x <= 37) return topR.dark;
+        if ((x === 27 || x === 37) && y >= 45 && y <= 48) return topR.dark;
+        if ((x === 30 || x === 34) && y >= 39 && y <= 42) return topR.light;
+        if (y === sleeveEnd - 1 && (x <= 22 || x >= 42)) return topR.dark;
+      }
+    });
+
+    // Head.
+    var head = mask();
+    ellipse(head, 32, 24, 17, 14.5);
+    paint(px, head, SKIN);
+
+    // Face.
+    var eyes = mask();
+    ellipse(eyes, 25, 26.5, 2.1, 2.7);
+    ellipse(eyes, 39, 26.5, 2.1, 2.7);
+    for (var j = 0; j < W * H; j++) if (eyes[j]) px[j] = EYE;
+    dot(px, 24, 25, WHITE);
+    dot(px, 38, 25, WHITE);
+    var blush = mask();
+    ellipse(blush, 20.5, 30.5, 2.6, 1.4);
+    ellipse(blush, 43.5, 30.5, 2.6, 1.4);
+    for (var k = 0; k < W * H; k++) if (blush[k]) px[k] = PINK;
+    dot(px, 32, 29, PINK);
+    [[30, 30], [31, 31], [32, 30], [33, 31], [34, 30]].forEach(function (p) {
+      dot(px, p[0], p[1], EYE);
+    });
+
+    // Hair in front: the cap with bangs, minus the face below the fringe.
+    var hair = mask();
+    ellipse(hair, 32, 21, 19, 15.5);
+    for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
+      if (!has(hair, xx, yy)) continue;
+      if (inEllipse(xx, yy, 32, 26, 14.2, 11.6) && yy > fringe(state.hair, xx)) del(hair, xx, yy);
+      if (yy > 30) del(hair, xx, yy);
+    }
+    if (state.hair === 'bob') {
+      rect(hair, 13, 18, 18, 34);
+      rect(hair, 46, 18, 51, 34);
+    } else if (state.hair === 'long') {
+      rect(hair, 14, 20, 18, 40);
+      rect(hair, 46, 20, 50, 40);
+    } else {
+      // Short: small sideburns only.
+      rect(hair, 15, 18, 17, 26);
+      rect(hair, 47, 18, 49, 26);
+    }
+    paint(px, hair, hairR, function (x, y, c, edge) {
+      if (edge) return;
+      // Shine across the crown.
+      if ((y === 11 || y === 12) && x >= 23 && x <= 41 && x % 3 !== 0) return hairR.light;
+      // A few strands in the bangs.
+      if (x % 4 === 1 && y >= 13 && y < fringe(state.hair, x) && x > 18 && x < 46) return hairR.dark;
+    });
+
+    // Glasses.
+    if (state.glasses !== 'none') {
+      var frame = mask();
+      if (state.glasses === 'round') {
+        [[25, 26.5], [39, 26.5]].forEach(function (c) {
+          var ring = ellipse(mask(), c[0], c[1], 4.6, 4.4);
+          var hole = ellipse(mask(), c[0], c[1], 3.5, 3.3);
+          for (var q = 0; q < W * H; q++) if (ring[q] && !hole[q]) frame[q] = 1;
+        });
+      } else {
+        [[20, 23, 29, 30], [35, 23, 44, 30]].forEach(function (b) {
+          for (var y2 = b[1]; y2 <= b[3]; y2++) for (var x2 = b[0]; x2 <= b[2]; x2++) {
+            if (y2 === b[1] || y2 === b[3] || x2 === b[0] || x2 === b[2]) put(frame, x2, y2);
+          }
+        });
+      }
+      rect(frame, 30, 26, 34, 26);
+      for (var y3 = 0; y3 < H; y3++) for (var x3 = 0; x3 < W; x3++) {
+        if (!has(frame, x3, y3)) continue;
+        px[y3 * W + x3] = y3 >= 28 ? glassR.dark : glassR.base;
+      }
+    }
+
+    // Accessory.
+    if (state.acc === 'ribbon') {
+      sprite(px, 26, 4, [
+        'oo.......oo',
+        'o1oo...oo1o',
+        'o122o.o221o',
+        'o1222o2223o',
+        'o122o3o223o',
+        'o3oo.o.oo3o',
+        'oo.......oo',
+      ], accR);
+    } else if (state.acc === 'pin') {
+      sprite(px, 38, 13, [
+        '.oo.oo.',
+        'o11o22o',
+        'o12222o',
+        'o22223o',
+        '.o223o.',
+        '..o3o..',
+        '...o...',
+      ], accR);
+    }
+    return px;
+  }
+
+  function sprite(px, ox, oy, rows, r) {
+    var map = { o: r.out, '1': r.light, '2': r.base, '3': r.dark };
+    rows.forEach(function (row, y) {
+      for (var x = 0; x < row.length; x++) {
+        var c = map[row[x]];
+        if (c) dot(px, ox + x, oy + y, c);
+      }
+    });
+  }
+
+  function render(canvas, px, scale) {
+    canvas.width = W * scale;
+    canvas.height = H * scale;
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var c = px[y * W + x];
+      if (!c) continue;
+      ctx.fillStyle = rgbToHex(c);
+      ctx.fillRect(x * scale, y * scale, scale, scale);
+    }
+  }
+
+  // ----------------------------------------------------------------- state
+  var state = {
+    hair: 'bob', hairColor: '#6b4a3a',
+    top: 'stripe', topColor: '#f4f1ea', stripeColor: '#2b3550',
+    pantsColor: '#34405e',
+    glasses: 'round', glassesColor: '#c49a5a',
+    acc: 'none', accColor: '#ff8fab',
+  };
+
+  var view = document.getElementById('view');
+  function update() {
+    render(view, draw(state), 6);
+    buildControls();
+    buildTargets();
+  }
+
+  // -------------------------------------------------------------- controls
+  var controls = document.getElementById('controls');
+  function chipRow(title, key, options, colorKeys) {
+    var row = document.createElement('div');
+    row.className = 'row';
+    var h = document.createElement('h3');
+    h.textContent = title;
+    row.appendChild(h);
+    var chips = document.createElement('div');
+    chips.className = 'chips';
+    Object.keys(options).forEach(function (id) {
+      var b = document.createElement('button');
+      b.className = 'chip' + (state[key] === id ? ' on' : '');
+      b.textContent = options[id].name;
+      b.onclick = function () { state[key] = id; update(); };
+      chips.appendChild(b);
+    });
+    (colorKeys || []).forEach(function (ck) {
+      var input = document.createElement('input');
+      input.type = 'color';
+      input.value = state[ck[0]];
+      input.title = ck[1];
+      input.oninput = function () { state[ck[0]] = input.value; render(view, draw(state), 6); };
+      input.onchange = update;
+      chips.appendChild(input);
+    });
+    row.appendChild(chips);
+    controls.appendChild(row);
+  }
+  function buildControls() {
+    controls.innerHTML = '';
+    chipRow('머리', 'hair', HAIR, [['hairColor', '머리색']]);
+    chipRow('상의', 'top', TOP, [['topColor', '상의 색'], ['stripeColor', '줄무늬 색']]);
+    chipRow('바지 색', 'pantsDummy', {}, [['pantsColor', '바지 색']]);
+    chipRow('안경', 'glasses', GLASSES, [['glassesColor', '안경테 색']]);
+    chipRow('액세서리', 'acc', ACC, [['accColor', '액세서리 색']]);
+  }
+
+  // -------------------------------------------------------- random mixes
+  var HAIR_COLORS = ['#2b2220', '#4a3228', '#6b4a3a', '#8c5a3c', '#b07a4f', '#d9b27c', '#9a7a6b', '#c25e4b', '#7d6aa8', '#e7b8c4'];
+  var CLOTH = ['#f4f1ea', '#2b3550', '#e86b6b', '#f2c94c', '#6fcf97', '#56ccf2', '#bb6bd9', '#ff9db5', '#3d3d3d', '#8b6f55', '#a8c3e6', '#f7a35c'];
+  var GLASS = ['#c49a5a', '#2b2b2b', '#b86b6b', '#8aa6c8', '#d4d4d4'];
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function randomState() {
+    return {
+      hair: pick(Object.keys(HAIR)), hairColor: pick(HAIR_COLORS),
+      top: pick(Object.keys(TOP)), topColor: pick(CLOTH), stripeColor: pick(CLOTH),
+      pantsColor: pick(['#34405e', '#2b2b2b', '#8b6f55', '#a8c3e6', '#5a6b4e', '#e8e1d4']),
+      glasses: pick(['none', 'none', 'round', 'square']), glassesColor: pick(GLASS),
+      acc: pick(['none', 'none', 'ribbon', 'pin']), accColor: pick(CLOTH),
+    };
+  }
+  var mixes = document.getElementById('mixes');
+  function buildMixes() {
+    mixes.innerHTML = '';
+    for (var n = 0; n < 8; n++) {
+      (function () {
+        var s = randomState();
+        var c = document.createElement('canvas');
+        render(c, draw(s), 2);
+        c.title = '눌러서 가져오기';
+        c.onclick = function () { state = s; update(); };
+        mixes.appendChild(c);
+      })();
+    }
+  }
+
+  document.getElementById('random').onclick = function () { state = randomState(); update(); buildMixes(); };
+  document.getElementById('save').onclick = function () {
+    var c = document.createElement('canvas');
+    render(c, draw(state), 10);
+    var a = document.createElement('a');
+    a.download = 'hamster_avatar.png';
+    a.href = c.toDataURL('image/png');
+    a.click();
+  };
+
+  // ------------------------------------------------- photo color dropper
+  var TARGETS = [
+    ['hairColor', '머리'], ['topColor', '상의'], ['stripeColor', '줄무늬'],
+    ['pantsColor', '바지'], ['glassesColor', '안경테'], ['accColor', '액세서리'],
+  ];
+  var target = 'hairColor';
+  var targets = document.getElementById('targets');
+  function buildTargets() {
+    targets.innerHTML = '';
+    TARGETS.forEach(function (t) {
+      var b = document.createElement('button');
+      b.className = 'chip' + (target === t[0] ? ' on' : '');
+      b.innerHTML = '<span class="swatch" style="background:' + state[t[0]] + '"></span> ' + t[1];
+      b.onclick = function () { target = t[0]; buildTargets(); };
+      targets.appendChild(b);
+    });
+  }
+  var photo = document.getElementById('photo');
+  document.getElementById('file').onchange = function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    var img = new Image();
+    img.onload = function () {
+      var maxW = Math.min(520, photo.parentNode.clientWidth - 32);
+      var scale = Math.min(1, maxW / img.width);
+      photo.width = Math.round(img.width * scale);
+      photo.height = Math.round(img.height * scale);
+      photo.getContext('2d').drawImage(img, 0, 0, photo.width, photo.height);
+      photo.style.display = 'block';
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(f);
+  };
+  photo.onclick = function (e) {
+    var r = photo.getBoundingClientRect();
+    var x = Math.round((e.clientX - r.left) * photo.width / r.width);
+    var y = Math.round((e.clientY - r.top) * photo.height / r.height);
+    // Average a small patch so one noisy pixel does not decide the color.
+    var d = photo.getContext('2d').getImageData(Math.max(0, x - 3), Math.max(0, y - 3), 7, 7).data;
+    var s = [0, 0, 0], n = 0;
+    for (var i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; }
+    state[target] = rgbToHex([s[0] / n, s[1] / n, s[2] / n]);
+    update();
+    buildTargets();
+  };
+
+  update();
+  buildTargets();
+  buildMixes();
+})();
+</script>
+</body>
+</html>

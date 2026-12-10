@@ -1,0 +1,204 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' show Rect;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:quotation/data/cloud_consent.dart';
+import 'package:quotation/data/membership_controller.dart';
+import 'package:quotation/data/sunflower_seeds_controller.dart';
+
+/// One character made from the user's photo (server: functions_ai).
+class MyCharacter {
+  const MyCharacter({required this.id, required this.url, this.createdAt});
+  final String id;
+  final String url;
+  final DateTime? createdAt;
+}
+
+/// A generation the user asked for that has not produced a character yet
+/// (or just failed).
+class MyCharacterJob {
+  const MyCharacterJob({required this.id, required this.status, this.reason, this.createdAt});
+  final String id;
+
+  /// requested, charging, running, done, rejected, failed.
+  final String status;
+  final String? reason;
+  final DateTime? createdAt;
+
+  bool get inProgress => status == 'requested' || status == 'charging' || status == 'running';
+}
+
+/// Generated characters: the user's own list and jobs, and a file cache of
+/// every generated character this phone has drawn (friends' too).
+///
+/// Ids start with [prefix]. The PNG is downloaded once to the app's support
+/// folder; until then [pathFor] is null and callers draw the default.
+class MyCharacterController extends ChangeNotifier {
+  static const prefix = 'my_';
+  static const seedCost = 6;
+
+  final _db = FirebaseFirestore.instance;
+  Directory? _dir;
+  final Map<String, String> _paths = {};
+  final Set<String> _loading = {};
+  List<MyCharacter> _mine = const [];
+  List<MyCharacterJob> _jobs = const [];
+  int _monthlyUsed = 0;
+  StreamSubscription<User?>? _authSub;
+  final List<StreamSubscription<dynamic>> _subs = [];
+
+  List<MyCharacter> get mine => _mine;
+
+  /// The own list has arrived from the server at least once this run.
+  bool listLoaded = false;
+  List<MyCharacterJob> get jobs => _jobs;
+  bool get hasJobInProgress => _jobs.any((j) => j.inProgress);
+
+  static bool isMine(String? id) => id != null && id.startsWith(prefix);
+
+  bool owns(String id) => _mine.any((c) => c.id == id);
+
+  /// Subscribers get one free generation a month (server counts in KST).
+  bool get monthlyFreeLeft => membershipController.isPremium && _monthlyUsed < 1;
+
+  static String get _month {
+    final kst = DateTime.now().toUtc().add(const Duration(hours: 9));
+    return '${kst.year}-${kst.month.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> load() async {
+    final base = await getApplicationSupportDirectory();
+    _dir = Directory('${base.path}/my_characters');
+    if (!_dir!.existsSync()) _dir!.createSync(recursive: true);
+    for (final f in _dir!.listSync().whereType<File>()) {
+      final name = f.uri.pathSegments.last;
+      if (name.endsWith('.png')) _paths[name.substring(0, name.length - 4)] = f.path;
+    }
+    _authSub = FirebaseAuth.instance.authStateChanges().listen((_) => _listen());
+    _listen();
+  }
+
+  void _listen() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _subs.clear();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || !CloudConsent.accepted) {
+      _mine = const [];
+      _jobs = const [];
+      notifyListeners();
+      return;
+    }
+    _subs.add(_db.collection('myCharacters').where('uid', isEqualTo: uid).snapshots().listen((snap) {
+      final list = [
+        for (final d in snap.docs)
+          MyCharacter(
+            id: d.id,
+            url: (d.data()['url'] as String?) ?? '',
+            createdAt: (d.data()['createdAt'] as Timestamp?)?.toDate(),
+          ),
+      ]..sort((a, b) => (b.createdAt ?? DateTime(2100)).compareTo(a.createdAt ?? DateTime(2100)));
+      _mine = list;
+      listLoaded = true;
+      for (final c in list) {
+        unawaited(_download(c.id, c.url));
+      }
+      notifyListeners();
+    }, onError: (e) => debugPrint('myCharacters: $e')));
+    _subs.add(_db.collection('myCharacterJobs').where('uid', isEqualTo: uid).snapshots().listen((snap) {
+      final cutoff = DateTime.now().subtract(const Duration(days: 2));
+      final before = {for (final j in _jobs) j.id: j.status};
+      final next = <String, String>{for (final d in snap.docs) d.id: (d.data()['status'] as String?) ?? ''};
+      // The server took or gave back seeds: catch the balance up.
+      if (next.entries.any((e) => before[e.key] != e.value && e.value != 'requested')) {
+        unawaited(sunflowerSeedsController.sync());
+      }
+      _jobs = [
+        for (final d in snap.docs)
+          if (((d.data()['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now()).isAfter(cutoff))
+            MyCharacterJob(
+              id: d.id,
+              status: (d.data()['status'] as String?) ?? 'requested',
+              reason: d.data()['reason'] as String?,
+              createdAt: (d.data()['createdAt'] as Timestamp?)?.toDate(),
+            ),
+      ];
+      notifyListeners();
+    }, onError: (e) => debugPrint('myCharacterJobs: $e')));
+    _subs.add(_db.collection('myCharacterQuota').doc(uid).snapshots().listen((snap) {
+      _monthlyUsed = ((snap.data() ?? const {})[_month] as num?)?.toInt() ?? 0;
+      notifyListeners();
+    }, onError: (e) => debugPrint('myCharacterQuota: $e')));
+  }
+
+  /// Local PNG of a generated character, or null until it is downloaded.
+  /// An unknown id (a friend's character) starts the download.
+  String? pathFor(String id) {
+    final path = _paths[id];
+    if (path != null) return path;
+    unawaited(_resolve(id));
+    return null;
+  }
+
+  Future<void> _resolve(String id) async {
+    if (_loading.contains(id) || FirebaseAuth.instance.currentUser == null) return;
+    _loading.add(id);
+    try {
+      final doc = await _db.collection('myCharacters').doc(id).get();
+      final url = doc.data()?['url'] as String?;
+      if (url != null) await _download(id, url);
+    } catch (e) {
+      debugPrint('resolve $id: $e');
+    } finally {
+      _loading.remove(id);
+    }
+  }
+
+  Future<void> _download(String id, String url) async {
+    if (_paths.containsKey(id) || _dir == null || url.isEmpty) return;
+    try {
+      final client = HttpClient();
+      final res = await (await client.getUrl(Uri.parse(url))).close();
+      if (res.statusCode != 200) return;
+      final bytes = await consolidateHttpClientResponseBytes(res);
+      final file = File('${_dir!.path}/$id.png');
+      await file.writeAsBytes(bytes, flush: true);
+      _paths[id] = file.path;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('download $id: $e');
+    }
+  }
+
+  /// Files a generation. [photo] is the picked (already compressed) image,
+  /// [crop] the person's box in 0..1 of it. The server charges, generates
+  /// and pushes the result; this only writes the request.
+  Future<void> request({required Uint8List photo, required Rect crop, required bool monthly}) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) throw StateError('not_signed_in');
+    await _db.collection('myCharacterJobs').add({
+      'uid': uid,
+      'status': 'requested',
+      'pay': monthly ? 'monthly' : 'seeds',
+      'photo': Blob(photo),
+      'crop': {'x': crop.left, 'y': crop.top, 'w': crop.width, 'h': crop.height},
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
+    super.dispose();
+  }
+}
+
+final myCharacterController = MyCharacterController();

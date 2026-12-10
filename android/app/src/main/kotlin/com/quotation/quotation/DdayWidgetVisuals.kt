@@ -56,6 +56,17 @@ object DdayWidgetVisuals {
     return if (characterId == "bul") R.drawable.character_bul else R.drawable.character
   }
 
+  /**
+   * A character made from a photo ("my_…"): the PNG Flutter downloaded into
+   * its support folder (getApplicationSupportDirectory = filesDir on
+   * Android). Null until it is there; the default sprite stands in.
+   */
+  fun myCharacterFile(context: Context, characterId: String): String? {
+    if (!characterId.startsWith("my_")) return null
+    val file = java.io.File(context.filesDir, "my_characters/$characterId.png")
+    return if (file.exists()) file.absolutePath else null
+  }
+
   /** Flutter asset for a shop character. Falls back to the default sprite. */
   fun assetFor(characterId: String): String {
     if (characterId.startsWith("m")) {
@@ -661,6 +672,7 @@ object DdayWidgetVisuals {
     val resId = drawableFor(characterId)
     val src =
         (if (assetPath.isNotBlank()) decodeFlutterAsset(context, assetPath) else null)
+            ?: myCharacterFile(context, characterId)?.let { decodeFlutterAsset(context, it) }
             ?: decodeFlutterAsset(context, assetFor(characterId))
             ?: BitmapFactory.decodeResource(context.resources, resId)
             ?: run {

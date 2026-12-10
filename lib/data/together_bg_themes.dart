@@ -42,6 +42,16 @@ class TogetherBgTheme {
 
   static String? iosPastelTint(String? themeId) => _iosPastelTints[themeId];
 
+  /// Pastel themes that cover the whole widget (no see-through pixels), so
+  /// no home photo is needed behind them on iPhone: the polaroid.
+  static const _opaquePastels = {'pastel_11'};
+
+  /// A shape with see-through space around it: "투명" or a pastel other than
+  /// [_opaquePastels]. On iPhone these show the registered home photo.
+  static bool isSeeThrough(String themeId) =>
+      themeId == none.id ||
+      (themeId.startsWith('pastel_') && !_opaquePastels.contains(themeId));
+
   /// Photo picked from the device album. The file path is stored separately.
   static const albumId = 'album';
 
@@ -51,10 +61,10 @@ class TogetherBgTheme {
   static final all = <TogetherBgTheme>[
     none,
     // Pastel first, right after the sticker tiles (see TogetherSticker).
-    // Airplane (pastel_1) sits right after the four-leaf clover (pastel_7).
-    // Picker: 1 transparent, 2 bubble, 3-5 stickers, then pastel_2 (6th)
-    // and pastel_3 (7th); the rest follow.
-    for (final i in const [2, 3, 4, 5, 6, 7, 1, 8, 9, 10])
+    // The polaroid (pastel_11, free) leads the pastel line, then the hearts
+    // pastel_2 and pastel_3; airplane (pastel_1) sits right after the
+    // four-leaf clover (pastel_7).
+    for (final i in const [11, 2, 3, 4, 5, 6, 7, 1, 8, 9, 10])
       TogetherBgTheme(
         id: 'pastel_$i',
         assetPath: 'assets/images/widgetbackground/widget_pastel_$i.png',
@@ -109,29 +119,36 @@ class TogetherBgTheme {
   /// Picker shows transparent plus every bundled photo.
   static List<TogetherBgTheme> get choices => all;
 
-  /// Picker order: transparent first, then either the paid pastel set before
-  /// the free backgrounds ([pastelFirst]: subscribers and the free trial) or
-  /// after them (everyone else, so the free ones come first). Each group
-  /// keeps its own order.
+  /// Picker order: transparent first, then either the pastel line before
+  /// the scene backgrounds ([pastelFirst]: subscribers and the free trial)
+  /// or after them (everyone else, so the free scenes come first). Each
+  /// group keeps its own order, so the free polaroid stays first in the
+  /// pastel line.
   static List<TogetherBgTheme> ordered({required bool pastelFirst}) {
     final pastel = [
       for (final t in all)
-        if (!t.isNone && requiresPremium(t)) t,
+        if (t.id.startsWith('pastel_')) t,
     ];
-    final free = [
+    final scenes = [
       for (final t in all)
-        if (!t.isNone && !requiresPremium(t)) t,
+        if (!t.isNone && !t.id.startsWith('pastel_')) t,
     ];
-    return [none, ...(pastelFirst ? [...pastel, ...free] : [...free, ...pastel])];
+    return [
+      none,
+      ...(pastelFirst ? [...pastel, ...scenes] : [...scenes, ...pastel]),
+    ];
   }
+
+  /// Free pastel backgrounds: the polaroid.
+  static const _freePastels = {'pastel_11'};
 
   /// Only the pastel set is paid: airplane (pastel_1), the four hearts
   /// (2-5), cloud (6), four-leaf clover (7), rainbow (8) and the two buses
-  /// (9, 10). Every other background is free for good, also once the free
-  /// trial is over. By id, so reordering the picker never changes what is
-  /// locked.
+  /// (9, 10). The polaroid (11) and every other background are free for
+  /// good, also once the free trial is over.
+  /// By id, so reordering the picker never changes what is locked.
   static bool requiresPremium(TogetherBgTheme theme) =>
-      theme.id.startsWith('pastel_');
+      theme.id.startsWith('pastel_') && !_freePastels.contains(theme.id);
 
   static TogetherBgTheme byId(String? id) {
     if (id == null || id.isEmpty) return none;

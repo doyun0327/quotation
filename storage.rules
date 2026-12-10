@@ -1,0 +1,17 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Generated "my character" images: written only by the server
+    // (functions_ai), readable by any signed-in user so friends' phones can
+    // draw them in shared widgets. User photos are never stored here.
+    match /myCharacters/{uid}/{file} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

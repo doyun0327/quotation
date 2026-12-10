@@ -24,6 +24,7 @@ import 'package:quotation/theme/style_text_scale.dart';
 import 'package:quotation/widgets/app_pixel_icon.dart';
 import 'package:quotation/widgets/dday_pixel_icon.dart';
 import 'package:quotation/widgets/together_widget_preview.dart';
+import 'package:quotation/widgets/character_art.dart';
 
 class TogetherRoomScreen extends StatefulWidget {
   const TogetherRoomScreen({
@@ -252,7 +253,7 @@ class _TogetherRoomScreenState extends State<TogetherRoomScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (asset != null) ...[
-            Image.asset(
+            characterImage(
               asset,
               width: 64,
               height: 64,
@@ -598,7 +599,7 @@ class _CharBubble extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child: Image.asset(
+            child: characterImage(
               asset,
               width: 52,
               height: 52,

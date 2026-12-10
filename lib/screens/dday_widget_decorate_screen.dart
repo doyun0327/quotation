@@ -41,6 +41,7 @@ import 'package:quotation/widgets/decorate_coach.dart';
 import 'package:quotation/widgets/together_widget_preview.dart';
 import 'package:quotation/widgets/subscription_terms.dart';
 import 'package:quotation/widgets/ios_transparent_guide.dart';
+import 'package:quotation/widgets/character_art.dart';
 
 /// In-app editor for a Together room home widget.
 class DdayWidgetDecorateScreen extends StatefulWidget {
@@ -551,7 +552,10 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
     final ok = await IosTransparentGuide.showIntro(
       context,
       roomId: widget.roomId,
-      pastelThemeId: _bgThemeId.startsWith('pastel_') ? _bgThemeId : null,
+      pastelThemeId: _bgThemeId != TogetherBgTheme.none.id &&
+              TogetherBgTheme.isSeeThrough(_bgThemeId)
+          ? _bgThemeId
+          : null,
     );
     if (ok) {
       await _loadIosWallpaper();
@@ -2441,12 +2445,11 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                                         _clearSelection();
                                         setState(() => _bgThemeId = theme.id);
                                         _persist();
-                                        // iPhone: transparent or pastel with no home photo
-                                        // yet → explain and offer to add.
-                                        if ((theme.isNone ||
-                                                theme.id.startsWith(
-                                                  'pastel_',
-                                                )) &&
+                                        // iPhone: transparent or a see-through pastel with
+                                        // no home photo yet → explain and offer to add.
+                                        if (TogetherBgTheme.isSeeThrough(
+                                              theme.id,
+                                            ) &&
                                             IosFakeWallpaper.isIOS &&
                                             _iosWallpaperPath == null) {
                                           await _offerIosFakeWallpaper();
@@ -2486,10 +2489,9 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                                   },
                                 ),
                               ),
-                              // iPhone, "투명" or a pastel picked: the home photo + change button.
+                              // iPhone, "투명" or a see-through pastel picked: the home photo + change button.
                               if (IosFakeWallpaper.isIOS &&
-                                  (_bgThemeId == TogetherBgTheme.none.id ||
-                                      _bgThemeId.startsWith('pastel_'))) ...[
+                                  TogetherBgTheme.isSeeThrough(_bgThemeId)) ...[
                                 const SizedBox(height: 12),
                                 IosTransparentSetting(
                                   photoPath: _iosWallpaperPath,
@@ -2960,7 +2962,7 @@ class _MemberChip extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Image.asset(
+            characterImage(
               member.assetPath,
               height: 44,
               fit: BoxFit.contain,

@@ -13,6 +13,7 @@ import 'package:quotation/data/together_bubble.dart';
 import 'package:quotation/data/together_cheer_layout.dart';
 import 'package:quotation/data/widget_fonts.dart';
 import 'package:quotation/widgets/together_bubble_view.dart';
+import 'package:quotation/widgets/character_art.dart';
 
 typedef TogetherWidgetPanDelta = void Function(double dx, double dy);
 
@@ -458,7 +459,7 @@ class TogetherWidgetPreview extends StatelessWidget {
                     children: [
                       Opacity(
                         opacity: art ? 1 : 0,
-                        child: Image.asset(
+                        child: characterImage(
                           asset,
                           width: spriteW,
                           height: spriteH,

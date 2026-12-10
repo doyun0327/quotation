@@ -1,0 +1,41 @@
+[
+ {
+  "tag": "white_dress__runware__bfl_flux_3.1-image__1",
+  "photo": "white_dress.jpg",
+  "provider": "runware",
+  "model": "bfl:flux@3.1-image",
+  "ok": true,
+  "error": null,
+  "seconds": 19.1,
+  "cost_usd": 0.015
+ },
+ {
+  "tag": "white_dress__runware__google_gemini-nano-banana_3__1",
+  "photo": "white_dress.jpg",
+  "provider": "runware",
+  "model": "google:gemini-nano-banana@3",
+  "ok": true,
+  "error": null,
+  "seconds": 53.8,
+  "cost_usd": 0.092631
+ },
+ {
+  "tag": "white_dress__runware__openai_gpt-image_2.6-sunburst__1",
+  "photo": "white_dress.jpg",
+  "provider": "runware",
+  "model": "openai:gpt-image@2.6-sunburst",
+  "ok": false,
+  "error": "runware 200: {\n    \"data\": [\n        {\n            \"taskType\": \"imageInference\",\n            \"imageUUID\": \"32d0f0ac-c246-44f4-a418-1656bd6cd293\",\n            \"taskUUID\": \"2c21a11b-ac14-4dcb-a5c2-f6579c7f2103\",\n            \"cost\": 0.097303,\n            \"seed\": 812657254,\n            \"imageBase64Data\": \"iVBORw0KGgoAAAANSUhEUgAABAAAAAQACAYAAAB/HSuDAABVdWNhQlgAAFV1anVtYgAAAB5qdW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAVU",
+  "seconds": 40.2
+ },
+ {
+  "tag": "white_dress__runware__bytedance_seedream_5.5__1",
+  "photo": "white_dress.jpg",
+  "provider": "runware",
+  "model": "bytedance:seedream@5.5",
+  "ok": true,
+  "error": null,
+  "seconds": 29.4,
+  "cost_usd": 0.06
+ }
+]

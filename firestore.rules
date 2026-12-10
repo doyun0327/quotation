@@ -26,6 +26,35 @@ service cloud.firestore {
 
     // Public: what friends see (nickname, main character). One doc at a time
     // by uid; no listing, so nobody can collect the whole user base.
+    // "My character" generation (functions_ai): the app files a job with
+    // the cropped photo; only the server charges, generates and answers.
+    match /myCharacterJobs/{jobId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'status', 'pay', 'photo', 'crop', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'requested'
+        && request.resource.data.pay in ['monthly', 'seeds']
+        && request.resource.data.photo is bytes
+        && request.resource.data.photo.size() < 900000;
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Generated characters: anyone signed in may read one (friends draw it
+    // in shared widgets); the owner lists their own. Server writes only.
+    match /myCharacters/{characterId} {
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Monthly free generations used (server-only, so it cannot be reset).
+    match /myCharacterQuota/{uid} {
+      allow get: if isSelf(uid);
+      allow write: if false;
+    }
+
     match /profiles/{uid} {
       allow get: if signedIn();
       allow list: if false;

@@ -1,6 +1,18 @@
 {
-  "functions": {
-    "source": "functions"
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default"
+    },
+    {
+      "source": "functions_ai",
+      "codebase": "ai",
+      "runtime": "python312",
+      "ignore": ["venv", "__pycache__", "*.pyc"]
+    }
+  ],
+  "storage": {
+    "rules": "storage.rules"
   },
   "firestore": {
     "rules": "firestore.rules",

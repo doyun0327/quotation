@@ -1,0 +1,50 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>Outfit lab</title>
+<style>
+body{font-family:system-ui,'Malgun Gothic',sans-serif;background:#f3f7fd;color:#2c3340;margin:0;padding:20px}
+h1{font-size:1.2rem} h2{font-size:1rem;margin:24px 0 8px}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.photo{width:220px;border-radius:12px}
+.res{background:#fff;border:1px solid #dfe7f3;border-radius:14px;padding:10px;width:420px}
+.meta{color:#7b8496;font-size:.8rem}
+.pair{display:flex;gap:6px;margin:6px 0} .pair img{width:200px;height:200px;background:#eef2f8;border-radius:8px}
+.px,.line{image-rendering:pixelated} .line{width:100%;border-radius:8px}
+.score{display:flex;flex-wrap:wrap;gap:8px;font-size:.8rem;margin-top:6px}
+.err{color:#c0392b;font-size:.8rem}
+button{margin:8px 0;padding:8px 12px;border-radius:10px;border:0;background:#5b8def;color:#fff;font-weight:700}
+</style></head><body>
+<h1>Outfit lab 결과 (4건)</h1>
+<p>각 결과: 왼쪽 = 모델 원본, 오른쪽 = 160칸 후처리. 아래 줄 = 기본 캐릭터 · 결과 · 기존 캐릭터(같은 크기).</p>
+<button id="export">점수 JSON 저장</button>
+<section><h2>white_dress.jpg</h2><div class="row"><img src="../photos/white_dress.jpg" class="photo">
+<div class="res" data-tag="white_dress__runware__bfl_flux_3.1-image__1">
+  <b>runware · bfl:flux@3.1-image</b> <span class="meta">19.1s · 머리 오차 0.0</span>
+  <div class="pair"><img src="raw/white_dress__runware__bfl_flux_3.1-image__1.png" class="raw" title="원본 생성"><img src="final/white_dress__runware__bfl_flux_3.1-image__1.png" class="px" title="후처리"></div>
+  <img src="lineup/white_dress__runware__bfl_flux_3.1-image__1.png" class="line" title="기본 · 결과 · 기존 캐릭터">
+  <div class="score"><label>그림체 <select data-q="그림체"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>의상 재현 <select data-q="의상 재현"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>이질감 없음 <select data-q="이질감 없음"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>픽셀 예쁨 <select data-q="픽셀 예쁨"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label></div>
+</div>
+<div class="res" data-tag="white_dress__runware__google_gemini-nano-banana_3__1">
+  <b>runware · google:gemini-nano-banana@3</b> <span class="meta">53.8s · 머리 오차 7.2</span>
+  <div class="pair"><img src="raw/white_dress__runware__google_gemini-nano-banana_3__1.png" class="raw" title="원본 생성"><img src="final/white_dress__runware__google_gemini-nano-banana_3__1.png" class="px" title="후처리"></div>
+  <img src="lineup/white_dress__runware__google_gemini-nano-banana_3__1.png" class="line" title="기본 · 결과 · 기존 캐릭터">
+  <div class="score"><label>그림체 <select data-q="그림체"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>의상 재현 <select data-q="의상 재현"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>이질감 없음 <select data-q="이질감 없음"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>픽셀 예쁨 <select data-q="픽셀 예쁨"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label></div>
+</div><div class="res"><b>runware</b><p class="err">실패: runware 200: {
+    "data": [
+        {
+            "taskType": "imageInference",
+            "imageUUID": "32d0f0ac-c246-44f4-a418-1656bd6cd293",
+            "taskUUID": "2c21a11b-ac14-4dcb-a5c2-f6579</p></div>
+<div class="res" data-tag="white_dress__runware__bytedance_seedream_5.5__1">
+  <b>runware · bytedance:seedream@5.5</b> <span class="meta">29.4s · 머리 오차 4.5</span>
+  <div class="pair"><img src="raw/white_dress__runware__bytedance_seedream_5.5__1.png" class="raw" title="원본 생성"><img src="final/white_dress__runware__bytedance_seedream_5.5__1.png" class="px" title="후처리"></div>
+  <img src="lineup/white_dress__runware__bytedance_seedream_5.5__1.png" class="line" title="기본 · 결과 · 기존 캐릭터">
+  <div class="score"><label>그림체 <select data-q="그림체"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>의상 재현 <select data-q="의상 재현"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>이질감 없음 <select data-q="이질감 없음"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><label>픽셀 예쁨 <select data-q="픽셀 예쁨"><option></option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label></div>
+</div></div></section>
+<script>
+const KEY='outfit-lab-scores';
+let s={}; try{s=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+document.querySelectorAll('.res[data-tag]').forEach(r=>{const t=r.dataset.tag;
+ r.querySelectorAll('select').forEach(sel=>{const q=sel.dataset.q; if(s[t]&&s[t][q]) sel.value=s[t][q];
+  sel.onchange=()=>{s[t]=s[t]||{}; s[t][q]=sel.value; try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};});});
+document.getElementById('export').onclick=()=>{const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(s,null,1)],{type:'application/json'}));a.download='scores.json';a.click();};
+</script></body></html>

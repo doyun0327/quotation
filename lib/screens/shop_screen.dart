@@ -7,8 +7,13 @@ import 'package:quotation/data/billing_controller.dart';
 import 'package:quotation/data/character_controller.dart';
 import 'package:quotation/data/home_widget_sync.dart';
 import 'package:quotation/data/user_profile_sync.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:quotation/data/auth_controller.dart';
 import 'package:quotation/data/membership_controller.dart';
+import 'package:quotation/data/my_character_controller.dart';
 import 'package:quotation/data/sunflower_seeds_controller.dart';
+import 'package:quotation/screens/person_crop_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:quotation/l10n/app_strings.dart';
 import 'package:quotation/l10n/locale_controller.dart';
 import 'package:quotation/theme/app_colors.dart';
@@ -20,6 +25,7 @@ import 'package:quotation/widgets/hamfoot_icon.dart';
 import 'package:quotation/widgets/sign_in_flow.dart';
 import 'package:quotation/widgets/sunflower_icon.dart';
 import 'package:quotation/widgets/subscription_terms.dart';
+import 'package:quotation/widgets/character_art.dart';
 
 class ShopScreen extends StatefulWidget {
   const ShopScreen({
@@ -131,7 +137,7 @@ class _ShopScreenState extends State<ShopScreen> {
             children: [
               SizedBox(
                 height: 132,
-                child: Image.asset(
+                child: characterImage(
                   character.assetPath,
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.none,
@@ -696,6 +702,201 @@ class _ShopScreenState extends State<ShopScreen> {
     );
   }
 
+  /// "내 캐릭터" tab: what this month allows and what is being made on
+  /// top; below, "from a photo" first, then running jobs and finished ones.
+  Widget _buildMine(BuildContext context, String selected) {
+    final t = AppStrings.current;
+    final accent = context.palette.accent;
+    final mc = myCharacterController;
+    final status = mc.monthlyFreeLeft
+        ? t.myCharacterMonthlyLeft
+        : membershipController.isPremium
+        ? t.myCharacterMonthlyUsed
+        : t.myCharacterSeedsOnly;
+    final running = mc.jobs.where((j) => j.inProgress).toList();
+    MyCharacterJob? latestProblem;
+    for (final j in mc.jobs) {
+      if (j.status != 'rejected' && j.status != 'failed') continue;
+      if (latestProblem == null ||
+          (j.createdAt ?? DateTime(0)).isAfter(latestProblem.createdAt ?? DateTime(0))) {
+        latestProblem = j;
+      }
+    }
+    final mine = [for (final c in mc.mine) AppCharacter.byId(c.id)];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE4ECF7)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(t.myCharacterTitle,
+                  style: AppTheme.body.copyWith(fontSize: 15, fontWeight: FontWeight.w900, color: accent)),
+              const SizedBox(height: 4),
+              Text(status,
+                  style: AppTheme.body.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.muted)),
+              if (running.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Row(children: [
+                  SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: accent)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(t.myCharacterInProgress,
+                        style: AppTheme.body.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  ),
+                ]),
+              ] else if (latestProblem != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  latestProblem.status == 'failed'
+                      ? t.myCharacterFailed
+                      : t.myCharacterRejected(latestProblem.reason ?? ''),
+                  style: AppTheme.body.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: const Color(0xFFD9534F)),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 3,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            _MakeTile(
+              label: t.myCharacterMake,
+              accent: accent,
+              onTap: _busy || running.isNotEmpty ? null : _startMyCharacter,
+            ),
+            for (final _ in running) _MakingTile(label: t.myCharacterMaking, accent: accent),
+            for (final c in mine) _tile(c, selected, accent),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Sign in, agree to the photo notice once, choose how to pay, pick and
+  /// crop a photo, then file the job. The server does the rest and pushes.
+  Future<void> _startMyCharacter() async {
+    final t = AppStrings.current;
+    if (!authController.isSignedIn) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          content: Text(t.myCharacterNeedLogin, style: AppTheme.body),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.myCharacterConsentCancel)),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t.login)),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+      if (!await showSignInFlow(context) || !mounted) return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    if (!(prefs.getBool(_myCharacterConsentKey) ?? false)) {
+      if (!mounted) return;
+      final agreed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(t.myCharacterConsentTitle, style: AppTheme.body),
+          content: Text(t.myCharacterConsentBody, style: AppTheme.body.copyWith(fontSize: 14, height: 1.5)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.myCharacterConsentCancel)),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t.myCharacterConsentAgree)),
+          ],
+        ),
+      );
+      if (agreed != true || !mounted) return;
+      await prefs.setBool(_myCharacterConsentKey, true);
+    }
+
+    // Subscribers use this month's free one first, then seeds.
+    final monthly = myCharacterController.monthlyFreeLeft;
+    final balance = sunflowerSeedsController.balance;
+    if (!mounted) return;
+    if (!monthly && balance < MyCharacterController.seedCost) {
+      final topUp = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          content: Text(t.myCharacterNotEnoughSeeds, style: AppTheme.body),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.togetherCheerCancel)),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t.sunflowerSeedsTopUp)),
+          ],
+        ),
+      );
+      if (topUp == true && mounted) await _showSeedTopUp();
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.myCharacterTitle, style: AppTheme.body),
+        content: Text(monthly ? t.myCharacterUseMonthly : t.myCharacterUseSeeds(balance), style: AppTheme.body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.togetherCheerCancel)),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t.myCharacterConfirm)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    // Already compressed by the picker so it fits one Firestore document.
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 82,
+    );
+    if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > 880000 || !mounted) {
+      if (mounted) _toast(t.myCharacterPhotoTooBig);
+      return;
+    }
+    final box = await Navigator.of(context).push<Rect>(
+      MaterialPageRoute(builder: (_) => PersonCropScreen(photo: bytes)),
+    );
+    if (box == null || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await myCharacterController.request(photo: bytes, crop: box, monthly: monthly);
+    } catch (e) {
+      debugPrint('my character request: $e');
+      if (mounted) {
+        setState(() => _busy = false);
+        _toast(t.myCharacterRejected(''));
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t.myCharacterStartedTitle, style: AppTheme.body),
+        content: Text(t.myCharacterStartedBody, style: AppTheme.body.copyWith(fontSize: 14, height: 1.5)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(t.premiumLockedDismiss)),
+        ],
+      ),
+    );
+  }
+
+  static const _myCharacterConsentKey = 'my_character_photo_consent';
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -707,6 +908,7 @@ class _ShopScreenState extends State<ShopScreen> {
         visualStyleController,
         billingController,
         sunflowerSeedsController,
+        myCharacterController,
       ]),
       builder: (context, _) {
         final t = AppStrings.current;
@@ -766,6 +968,13 @@ class _ShopScreenState extends State<ShopScreen> {
                         unawaited(characterController.markPacksSeen());
                       },
                     ),
+                    const SizedBox(width: 8),
+                    _GroupChip(
+                      label: t.shopGroupMine,
+                      selected: _group == CharacterGroup.mine,
+                      accent: palette.accent,
+                      onTap: () => setState(() => _group = CharacterGroup.mine),
+                    ),
                     const Spacer(),
                     Material(
                       color: Colors.white,
@@ -797,7 +1006,9 @@ class _ShopScreenState extends State<ShopScreen> {
                 ),
               ),
               Expanded(
-                child: _group == CharacterGroup.special
+                child: _group == CharacterGroup.mine
+                    ? _buildMine(context, selected)
+                    : _group == CharacterGroup.special
                     ? _buildPacks(context, selected)
                     : characters.isEmpty
                     ? Center(
@@ -828,6 +1039,73 @@ class _ShopScreenState extends State<ShopScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// First tile of "내 캐릭터": start making one from a photo.
+class _MakeTile extends StatelessWidget {
+  const _MakeTile({required this.label, required this.accent, required this.onTap});
+  final String label;
+  final Color accent;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: accent.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.4),
+          ),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add_a_photo_outlined, color: onTap == null ? AppColors.muted : accent, size: 26),
+                const SizedBox(height: 6),
+                Text(label,
+                    textAlign: TextAlign.center,
+                    style: AppTheme.body.copyWith(
+                        fontSize: 12, fontWeight: FontWeight.w800, color: onTap == null ? AppColors.muted : accent)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A character still being made on the server.
+class _MakingTile extends StatelessWidget {
+  const _MakingTile({required this.label, required this.accent});
+  final String label;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE4ECF7)),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: accent)),
+            const SizedBox(height: 8),
+            Text(label, style: AppTheme.body.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.muted)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1043,7 +1321,7 @@ class _ShopTile extends StatelessWidget {
                     final px = (side * MediaQuery.devicePixelRatioOf(context))
                         .round()
                         .clamp(1, 720);
-                    return Image.asset(
+                    return characterImage(
                       character.assetPath,
                       fit: BoxFit.contain,
                       cacheWidth: px,

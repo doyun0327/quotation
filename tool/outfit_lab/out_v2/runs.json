@@ -1,0 +1,22 @@
+[
+ {
+  "tag": "white_dress__runware__bfl_flux_3.1-image__1",
+  "photo": "white_dress.jpg",
+  "provider": "runware",
+  "model": "bfl:flux@3.1-image",
+  "ok": true,
+  "error": null,
+  "seconds": 18.0,
+  "cost_usd": 0.015
+ },
+ {
+  "tag": "white_dress__runware__google_gemini-nano-banana_3__1",
+  "photo": "white_dress.jpg",
+  "provider": "runware",
+  "model": "google:gemini-nano-banana@3",
+  "ok": true,
+  "error": null,
+  "seconds": 23.4,
+  "cost_usd": 0.0553335
+ }
+]

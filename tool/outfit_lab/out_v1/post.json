@@ -1,0 +1,20 @@
+{
+ "white_dress__runware__bfl_flux_3.1-image__1": {
+  "scale": 1.0,
+  "dx": 0,
+  "dy": 0,
+  "head_error": 0.0
+ },
+ "white_dress__runware__bytedance_seedream_5.5__1": {
+  "scale": 0.96,
+  "dx": 2,
+  "dy": -12,
+  "head_error": 4.5
+ },
+ "white_dress__runware__google_gemini-nano-banana_3__1": {
+  "scale": 1.0,
+  "dx": 2,
+  "dy": -2,
+  "head_error": 7.2
+ }
+}

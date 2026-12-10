@@ -1,0 +1,4 @@
+# User photos and generated results never go into git.
+photos/
+work/
+out/

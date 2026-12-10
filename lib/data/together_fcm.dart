@@ -609,6 +609,18 @@ abstract final class TogetherFcm {
 
   static Future<void> _showForeground(RemoteMessage message) async {
     _pushLog('foreground message type=${message.data['type']}');
+    // "My character" ready or failed (functions_ai). In the background the
+    // system shows it from the notification payload; here the app does.
+    final type = message.data['type'] as String? ?? '';
+    if (type.startsWith('my_character')) {
+      await _plugin.show(
+        id: type.hashCode & 0x7fffffff,
+        title: message.data['title'] as String? ?? '',
+        body: message.data['body'] as String? ?? '',
+        notificationDetails: _togetherDetails('my_character'),
+      );
+      return;
+    }
     final applied = await _applyTogetherMessage(message);
     if (!applied || _isSilentRefresh(message)) return;
     await _showTogetherNotice(message);

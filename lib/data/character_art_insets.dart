@@ -20,9 +20,12 @@ class CharacterArtInsets {
   static const none = CharacterArtInsets(1, 0, 0, 0, 0);
 
   static CharacterArtInsets forAsset(String assetPath) {
-    final parts = assetPath.split('/');
+    final parts = assetPath.replaceAll('\\', '/').split('/');
     final file = parts.last;
     final folder = parts.length > 1 ? parts[parts.length - 2] : '';
+    // Photo characters are drawn on the base character's canvas, at its
+    // size and position (functions_ai keeps the base body fixed).
+    if (folder == 'my_characters') return _byFile['character.png'] ?? none;
     // Only woman/ files are keyed by bare name; other folders reuse names
     // (man/, christmas/01.png, shareEvent/01.png), so they carry the folder.
     if (folder != 'woman') return _byFile['$folder/$file'] ?? none;

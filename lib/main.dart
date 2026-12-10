@@ -20,6 +20,7 @@ import 'package:quotation/data/blocked_users_controller.dart';
 import 'package:quotation/data/billing_controller.dart';
 import 'package:quotation/data/membership_controller.dart';
 import 'package:quotation/data/character_controller.dart';
+import 'package:quotation/data/my_character_controller.dart';
 import 'package:quotation/data/sunflower_seeds_controller.dart';
 import 'package:quotation/data/dday_controller.dart';
 import 'package:quotation/data/encouragement_notification_scheduler.dart';
@@ -87,6 +88,8 @@ Future<void> main() async {
 
   await visualStyleController.load();
   await fontScaleController.load();
+  // Photo characters' cached files first: restoring the saved pick needs them.
+  await myCharacterController.load();
   await characterController.load();
   await sunflowerSeedsController.load();
   await stickerUnlock.load();

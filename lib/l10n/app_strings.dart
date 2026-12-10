@@ -774,6 +774,90 @@ class AppStrings {
   String get shopGroupFemale => _t('여', 'Women', '女');
   String get shopGroupMale => _t('남', 'Men', '男');
   String get shopGroupSpecial => _t('스페셜', 'Special', 'スペシャル');
+  String get shopGroupMine => _t('내 캐릭터', 'Mine', 'マイキャラ');
+
+  // "My character": made from the user's photo (functions_ai).
+  String get myCharacterTitle =>
+      _t('사진으로 내 햄찌 만들기', 'Make your hamster from a photo', '写真で自分のハムスターを作る');
+  String get myCharacterMonthlyLeft =>
+      _t('이번 달 무료 생성 1회가 남았어요', 'You have 1 free creation this month', '今月の無料作成が1回残っています');
+  String get myCharacterSeedsOnly => _t(
+        '해씨 6개로 한 번 만들 수 있어요',
+        'One creation costs 6 sunflower seeds',
+        'ひまわりの種6個で1回作れます',
+      );
+  String get myCharacterMonthlyUsed => _t(
+        '이번 달 무료 생성은 사용했어요 · 해씨 6개로 더 만들 수 있어요',
+        'Free creation used this month · 6 seeds for another',
+        '今月の無料作成は使用済み · 種6個でもう1回作れます',
+      );
+  String get myCharacterMake => _t('사진으로 만들기', 'From a photo', '写真から作る');
+  String get myCharacterMaking => _t('만드는 중', 'Making', '作成中');
+  String get myCharacterInProgress => _t(
+        '내 햄찌를 만드는 중이에요. 다 되면 알림으로 알려드릴게요',
+        'Making your hamster. We\'ll notify you when it\'s ready',
+        'ハムスターを作成中です。できたら通知でお知らせします',
+      );
+  String get myCharacterStartedTitle => _t('만들기 시작했어요', 'Started', '作成を始めました');
+  String get myCharacterStartedBody => _t(
+        '1~2분 정도 걸려요. 다 되면 알림으로 알려드릴게요. 앱을 닫아도 괜찮아요.',
+        'It takes 1-2 minutes. We\'ll notify you when it\'s ready. You can close the app.',
+        '1〜2分ほどかかります。できたら通知でお知らせします。アプリを閉じても大丈夫です。',
+      );
+  String get myCharacterConsentTitle =>
+      _t('사진 사용 안내', 'About your photo', '写真の利用について');
+  String get myCharacterConsentBody => _t(
+        '선택한 사진은 햄찌의 헤어와 옷을 그리기 위해 AI 이미지 서비스(Runware: Google, Black Forest Labs 모델)로 전송돼요. 사진은 캐릭터를 만든 뒤 바로 삭제되고 저장하지 않아요. 만들어진 햄찌 그림만 저장돼요.',
+        'Your photo is sent to an AI image service (Runware: Google and Black Forest Labs models) to draw your hamster\'s hair and outfit. It is deleted right after and never stored. Only the finished hamster is saved.',
+        '選んだ写真は、ハムスターの髪型と服を描くためにAI画像サービス（Runware: Google、Black Forest Labsのモデル）に送信されます。写真は作成後すぐに削除され、保存されません。完成したハムスターの絵だけが保存されます。',
+      );
+  String get myCharacterConsentAgree => _t('동의하고 계속', 'Agree and continue', '同意して続ける');
+  String get myCharacterConsentCancel => _t('취소', 'Cancel', 'キャンセル');
+  String get myCharacterUseMonthly => _t(
+        '이번 달 무료 생성 1회를 사용해 내 햄찌를 만들까요?',
+        'Use this month\'s free creation?',
+        '今月の無料作成1回を使いますか？',
+      );
+  String myCharacterUseSeeds(int balance) => _t(
+        '해씨 6개를 사용해 내 햄찌를 만들까요? (보유 $balance개)',
+        'Use 6 sunflower seeds to make your hamster? (You have $balance)',
+        '種6個を使ってハムスターを作りますか？（所持 $balance個）',
+      );
+  String get myCharacterNotEnoughSeeds => _t(
+        '해씨가 부족해요. 내 햄찌를 만들려면 해씨 6개가 필요해요.',
+        'Not enough seeds. You need 6 to make your hamster.',
+        '種が足りません。ハムスターを作るには種が6個必要です。',
+      );
+  String get myCharacterConfirm => _t('만들기', 'Make', '作る');
+  String get myCharacterNeedLogin => _t(
+        '내 햄찌는 계정에 저장되고 완성 알림도 계정으로 받아요. 로그인 후 만들 수 있어요.',
+        'Your hamster is saved to your account and the ready notice goes there too. Sign in to make one.',
+        'ハムスターはアカウントに保存され、完成通知もアカウントに届きます。ログインすると作れます。',
+      );
+  String get myCharacterPhotoTooBig => _t(
+        '사진을 불러오지 못했어요. 다른 사진으로 해 주세요.',
+        'Couldn\'t use that photo. Try another one.',
+        '写真を読み込めませんでした。別の写真でお試しください。',
+      );
+  String get myCharacterCropTitle => _t('사람 부분 선택', 'Select the person', '人物を選択');
+  String get myCharacterCropHint => _t(
+        '사람 부분만 선택해 주세요\n옷과 헤어가 잘 보이게 네모를 맞춰 주세요',
+        'Select only the person\nFit the box so the outfit and hair are clear',
+        '人物の部分だけ選んでください\n服と髪がよく見えるように枠を合わせてください',
+      );
+  String get myCharacterCropCancel => _t('취소', 'Cancel', 'キャンセル');
+  String get myCharacterCropDone => _t('이 부분으로 만들기', 'Use this', 'この部分で作る');
+  String myCharacterRejected(String reason) => switch (reason) {
+        'monthly_used' => _t('이번 달 무료 생성은 이미 사용했어요.', 'This month\'s free creation is already used.', '今月の無料作成はすでに使用済みです。'),
+        'not_subscribed' => _t('구독 중이 아니라 무료 생성을 쓸 수 없어요.', 'Free creation is for subscribers.', '無料作成はサブスク会員向けです。'),
+        'not_enough_seeds' => _t('해씨가 부족해 만들지 못했어요.', 'Not enough seeds, so it wasn\'t made.', '種が足りず作成できませんでした。'),
+        _ => _t('만들기를 시작하지 못했어요. 다시 시도해 주세요.', 'Couldn\'t start. Try again.', '作成を開始できませんでした。もう一度お試しください。'),
+      };
+  String get myCharacterFailed => _t(
+        '햄찌를 만들지 못했어요. 사용한 해씨나 무료 생성은 돌려드렸어요.',
+        'Couldn\'t make your hamster. Your seeds or free creation were returned.',
+        'ハムスターを作成できませんでした。使った種や無料作成はお返ししました。',
+      );
   String get shareEventTitle => _t(
     '방을 만들고 친구를 3명 초대하면 캐릭터가 열려요!',
     'Make a room and invite 3 friends to unlock this character!',

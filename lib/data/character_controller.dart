@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:quotation/data/membership_controller.dart';
+import 'package:quotation/data/my_character_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum CharacterGroup { female, male, special }
+/// [mine]: characters made from the user's photo (MyCharacterController).
+enum CharacterGroup { female, male, special, mine }
 
 /// Seasonal character pack. Whole-pack IAP still unlocks every character;
 /// individual characters can also be bought with sunflower seeds.
@@ -185,6 +187,15 @@ class AppCharacter {
 
   static AppCharacter byId(String? id) {
     if (id == 'bul') return bul;
+    // Made from a photo: drawn from its downloaded PNG; until that is on
+    // this phone (a friend's, just made), the default character stands in.
+    if (MyCharacterController.isMine(id)) {
+      return AppCharacter(
+        id: id!,
+        assetPath: myCharacterController.pathFor(id) ?? basic.assetPath,
+        group: CharacterGroup.mine,
+      );
+    }
     for (final character in shop) {
       if (character.id == id) return character;
     }
@@ -195,6 +206,8 @@ class AppCharacter {
 class CharacterController extends ChangeNotifier {
   CharacterController() {
     membershipController.addListener(notifyListeners);
+    // Photo characters: list changes and finished downloads.
+    myCharacterController.addListener(notifyListeners);
   }
 
   static const _prefsKey = 'selected_character_id';
@@ -248,16 +261,27 @@ class CharacterController extends ChangeNotifier {
     return opened;
   }
 
-  AppCharacter get character => _character;
+  /// A photo character is looked up again each time, so it switches from
+  /// the stand-in to its picture once the download is done.
+  AppCharacter get character => MyCharacterController.isMine(_character.id)
+      ? AppCharacter.byId(_character.id)
+      : _character;
   bool get hasPicked => _hasPicked;
   bool get isLoaded => _loaded;
-  String get assetPath => _character.assetPath;
+  String get assetPath => character.assetPath;
   int get adUnlocksUsed => _adUnlocked.length;
   int get adUnlocksLeft =>
       (adUnlockLimit - _adUnlocked.length).clamp(0, adUnlockLimit);
 
   bool isUsable(AppCharacter character) {
     if (character.isDefault || character.id == AppCharacter.bul.id) return true;
+    // Your own photo characters, once downloaded. Never a friend's.
+    if (MyCharacterController.isMine(character.id)) {
+      // Until the list has arrived after launch, a downloaded one counts as
+      // owned (only the owner's phone ever downloads it to pick it).
+      return myCharacterController.pathFor(character.id) != null &&
+          (!myCharacterController.listLoaded || myCharacterController.owns(character.id));
+    }
     // The event character opens only through the share event.
     if (character.id == AppCharacter.shareEvent.id) return shareEventDone;
     // Pack characters: whole pack purchase, or one character via sunflower

@@ -24,6 +24,7 @@ import 'package:quotation/widgets/hamfoot_icon.dart';
 import 'package:quotation/widgets/nickname_dialog.dart';
 import 'package:quotation/widgets/category_browse_section.dart';
 import 'package:quotation/widgets/category_pixel_icon.dart';
+import 'package:quotation/widgets/character_art.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -534,7 +535,7 @@ class _HomeQuoteCardState extends State<_HomeQuoteCard> {
             child: GestureDetector(
               onTap: _openCharacter,
               behavior: HitTestBehavior.translucent,
-              child: Image.asset(
+              child: characterImage(
                 path,
                 fit: BoxFit.fill,
                 filterQuality: FilterQuality.none,

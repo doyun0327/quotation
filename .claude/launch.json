@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "5178", "--directory", "docs"],
       "port": 5178
+    },
+    {
+      "name": "avatar-prototype",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5179", "--directory", "tool/avatar_prototype"],
+      "port": 5179
     }
   ]
 }

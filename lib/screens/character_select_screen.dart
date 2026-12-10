@@ -8,6 +8,7 @@ import 'package:quotation/l10n/locale_controller.dart';
 import 'package:quotation/theme/app_colors.dart';
 import 'package:quotation/theme/app_palette.dart';
 import 'package:quotation/theme/app_theme.dart';
+import 'package:quotation/widgets/character_art.dart';
 
 class CharacterSelectScreen extends StatefulWidget {
   const CharacterSelectScreen({
@@ -286,7 +287,7 @@ class _CharacterOption extends StatelessWidget {
                             MediaQuery.devicePixelRatioOf(context))
                         .round()
                         .clamp(1, 720);
-                    return Image.asset(
+                    return characterImage(
                       character.assetPath,
                       fit: BoxFit.contain,
                       cacheWidth: px,
