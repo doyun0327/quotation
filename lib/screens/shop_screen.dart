@@ -51,6 +51,9 @@ class ShopScreen extends StatefulWidget {
 
 class _ShopScreenState extends State<ShopScreen> {
   bool _busy = false;
+
+  /// A 내 햄찌 failure the user has already seen and moved on from.
+  String? _seenMineProblem;
   CharacterGroup _group = CharacterGroup.female;
 
   @override
@@ -605,9 +608,9 @@ class _ShopScreenState extends State<ShopScreen> {
           ),
         ),
         GridView.count(
-          crossAxisCount: 4,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
+          crossAxisCount: 3,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: [_tile(event, selected, accent)],
@@ -691,9 +694,9 @@ class _ShopScreenState extends State<ShopScreen> {
               ),
             ),
           GridView.count(
-            crossAxisCount: 4,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
+            crossAxisCount: 3,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             children: [
@@ -707,22 +710,11 @@ class _ShopScreenState extends State<ShopScreen> {
     );
   }
 
-  /// "내 캐릭터" tab: what this month allows and what is being made on
-  /// top; below, "from a photo" first, then running jobs and finished ones.
-  Widget _buildMine(BuildContext context, String selected) {
-    final t = AppStrings.current;
-    final accent = context.palette.accent;
-    final mc = myCharacterController;
-    final status = mc.monthlyFreeLeft
-        ? t.myCharacterMonthlyLeft
-        : membershipController.isPremium
-        ? t.myCharacterMonthlyUsed
-        : t.myCharacterSeedsOnly;
-    final running = mc.jobs.where((j) => j.inProgress).toList();
-    // A failure note only while the newest request is the one that failed:
-    // an old failure must not show after a later one succeeded.
+  /// Failure shown in the 내 햄찌 header: the newest request, if it failed
+  /// in the last 30 minutes and the user has not moved on from it yet.
+  MyCharacterJob? _mineProblem() {
     MyCharacterJob? latest;
-    for (final j in mc.jobs) {
+    for (final j in myCharacterController.jobs) {
       if (latest == null ||
           (j.createdAt ?? DateTime(2100)).isAfter(
             latest.createdAt ?? DateTime(2100),
@@ -730,95 +722,158 @@ class _ShopScreenState extends State<ShopScreen> {
         latest = j;
       }
     }
-    final latestProblem =
-        latest != null &&
-            (latest.status == 'rejected' || latest.status == 'failed')
-        ? latest
-        : null;
+    if (latest == null ||
+        (latest.status != 'rejected' && latest.status != 'failed') ||
+        latest.id == _seenMineProblem) {
+      return null;
+    }
+    final at = latest.createdAt;
+    if (at != null &&
+        DateTime.now().difference(at) > const Duration(minutes: 30)) {
+      return null;
+    }
+    return latest;
+  }
+
+  /// Leaving the 내 햄찌 tab (or retrying) puts a shown failure away.
+  void _putMineProblemAway() {
+    final problem = _mineProblem();
+    if (problem != null) _seenMineProblem = problem.id;
+  }
+
+  /// "내 햄찌" tab: one header (the make button, or the progress, or a
+  /// failure with a retry) and below it only the finished hamsters, in the
+  /// same tiles as the other tabs.
+  Widget _buildMine(BuildContext context, String selected) {
+    final t = AppStrings.current;
+    final accent = context.palette.accent;
+    final mc = myCharacterController;
+    final cost = mc.monthlyFreeLeft
+        ? t.myCharacterMonthlyLeft
+        : membershipController.isPremium
+        ? t.myCharacterMonthlyUsed
+        : t.myCharacterSeedsOnly;
+    final running = mc.jobs.where((j) => j.inProgress).toList();
+    final problem = running.isEmpty ? _mineProblem() : null;
     final mine = [for (final c in mc.mine) AppCharacter.byId(c.id)];
+
+    final Widget header;
+    if (running.isNotEmpty) {
+      final job = running.first;
+      header = _MineCard(
+        accent: accent,
+        child: _MakingProgress(
+          startedAt: job.startedAt,
+          waiting: job.waiting,
+          label: job.waiting ? t.myCharacterQueued : t.myCharacterInProgress,
+          accent: accent,
+        ),
+      );
+    } else if (problem != null) {
+      header = _MineCard(
+        accent: accent,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                problem.status == 'failed'
+                    ? t.myCharacterFailed(problem.reason)
+                    : t.myCharacterRejected(problem.reason ?? ''),
+                style: AppTheme.body.copyWith(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () {
+                      setState(_putMineProblemAway);
+                      _startMyCharacter();
+                    },
+              style: FilledButton.styleFrom(
+                backgroundColor: accent,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                minimumSize: const Size(0, 38),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                t.myCharacterRetry,
+                style: AppTheme.body.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      header = _MineMakeButton(
+        title: t.myCharacterTitle,
+        subtitle: cost,
+        accent: accent,
+        onTap: _busy ? null : _startMyCharacter,
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE4ECF7)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                t.myCharacterTitle,
-                style: AppTheme.body.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                  color: accent,
+        header,
+        const SizedBox(height: 16),
+        if (mine.isEmpty && running.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 28),
+            child: Column(
+              children: [
+                Opacity(
+                  opacity: 0.85,
+                  child: SizedBox(
+                    height: 120,
+                    child: characterImage(
+                      AppCharacter.basic.assetPath,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.none,
+                      isAntiAlias: false,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                status,
-                style: AppTheme.body.copyWith(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.muted,
-                ),
-              ),
-              if (running.isNotEmpty) ...[
                 const SizedBox(height: 10),
-                _MakingProgress(
-                  startedAt: running.first.startedAt,
-                  waiting: running.first.waiting,
-                  label: running.first.waiting
-                      ? t.myCharacterQueued
-                      : t.myCharacterInProgress,
-                  accent: accent,
-                ),
-              ] else if (latestProblem != null) ...[
-                const SizedBox(height: 8),
                 Text(
-                  latestProblem.status == 'failed'
-                      ? t.myCharacterFailed(latestProblem.reason)
-                      : t.myCharacterRejected(latestProblem.reason ?? ''),
+                  t.myCharacterEmpty,
+                  textAlign: TextAlign.center,
                   style: AppTheme.body.copyWith(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFFD9534F),
+                    color: AppColors.muted,
                   ),
                 ),
               ],
+            ),
+          )
+        else
+          GridView.count(
+            crossAxisCount: 3,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: [
+              for (final c in mine)
+                if (mc.pathFor(c.id) == null)
+                  _LoadingTile(accent: accent)
+                else
+                  _tile(c, selected, accent),
             ],
           ),
-        ),
-        const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 4,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
-            _MakeTile(
-              label: t.myCharacterMake,
-              accent: accent,
-              onTap: _busy || running.isNotEmpty ? null : _startMyCharacter,
-            ),
-            for (final job in running)
-              _MakingTile(
-                label: job.waiting ? t.myCharacterWaiting : t.myCharacterMaking,
-                accent: accent,
-                startedAt: job.startedAt,
-                waiting: job.waiting,
-              ),
-            for (final c in mine)
-              if (mc.pathFor(c.id) == null)
-                _MakingTile(label: t.myCharacterMaking, accent: accent)
-              else
-                _tile(c, selected, accent),
-          ],
-        ),
       ],
     );
   }
@@ -1175,14 +1230,23 @@ class _ShopScreenState extends State<ShopScreen> {
                       label: t.shopGroupFemale,
                       selected: _group == CharacterGroup.female,
                       accent: palette.accent,
-                      onTap: () =>
-                          setState(() => _group = CharacterGroup.female),
+                      onTap: () => setState(() {
+                        if (_group == CharacterGroup.mine) {
+                          _putMineProblemAway();
+                        }
+                        _group = CharacterGroup.female;
+                      }),
                     ),
                     _GroupTab(
                       label: t.shopGroupMale,
                       selected: _group == CharacterGroup.male,
                       accent: palette.accent,
-                      onTap: () => setState(() => _group = CharacterGroup.male),
+                      onTap: () => setState(() {
+                        if (_group == CharacterGroup.mine) {
+                          _putMineProblemAway();
+                        }
+                        _group = CharacterGroup.male;
+                      }),
                     ),
                     _GroupTab(
                       label: t.shopGroupMine,
@@ -1196,7 +1260,12 @@ class _ShopScreenState extends State<ShopScreen> {
                       accent: palette.accent,
                       dot: characterController.hasUnseenPack,
                       onTap: () {
-                        setState(() => _group = CharacterGroup.special);
+                        setState(() {
+                          if (_group == CharacterGroup.mine) {
+                            _putMineProblemAway();
+                          }
+                          _group = CharacterGroup.special;
+                        });
                         unawaited(characterController.markPacksSeen());
                       },
                     ),
@@ -1223,9 +1292,9 @@ class _ShopScreenState extends State<ShopScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 4,
-                              mainAxisSpacing: 10,
-                              crossAxisSpacing: 10,
+                              crossAxisCount: 3,
+                              mainAxisSpacing: 12,
+                              crossAxisSpacing: 12,
                               childAspectRatio: 1,
                             ),
                         itemCount: characters.length,
@@ -1241,56 +1310,72 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 }
 
-/// First tile of "내 캐릭터": start making one from a photo.
-class _MakeTile extends StatelessWidget {
-  const _MakeTile({
-    required this.label,
+/// The 내 햄찌 header when nothing is being made: one wide button.
+class _MineMakeButton extends StatelessWidget {
+  const _MineMakeButton({
+    required this.title,
+    required this.subtitle,
     required this.accent,
     required this.onTap,
   });
-  final String label;
+  final String title;
+  final String subtitle;
   final Color accent;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: accent.withValues(alpha: 0.08),
+      color: accent,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: accent.withValues(alpha: 0.5),
-              width: 1.4,
-            ),
-          ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
                   Icons.add_a_photo_outlined,
-                  color: onTap == null ? AppColors.muted : accent,
-                  size: 22,
+                  color: Colors.white,
+                  size: 21,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  style: AppTheme.body.copyWith(
-                    fontSize: 11,
-                    height: 1.2,
-                    fontWeight: FontWeight.w800,
-                    color: onTap == null ? AppColors.muted : accent,
-                  ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: AppTheme.body.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: AppTheme.body.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Colors.white),
+            ],
           ),
         ),
       ),
@@ -1298,18 +1383,33 @@ class _MakeTile extends StatelessWidget {
   }
 }
 
-/// A character still being made on the server.
-class _MakingTile extends StatelessWidget {
-  const _MakingTile({
-    required this.label,
-    required this.accent,
-    this.startedAt,
-    this.waiting = false,
-  });
-  final bool waiting;
-  final String label;
+/// The 내 햄찌 header while a hamster is made or after one failed: same
+/// place and size as the button, so the screen does not jump.
+class _MineCard extends StatelessWidget {
+  const _MineCard({required this.accent, required this.child});
   final Color accent;
-  final DateTime? startedAt;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 68),
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+      ),
+      alignment: Alignment.centerLeft,
+      child: child,
+    );
+  }
+}
+
+/// A finished hamster whose picture is still downloading.
+class _LoadingTile extends StatelessWidget {
+  const _LoadingTile({required this.accent});
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -1317,29 +1417,13 @@ class _MakingTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: accent.withValues(alpha: 0.35)),
+        border: Border.all(color: const Color(0xFFE4ECF7)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 9),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              label,
-              style: AppTheme.body.copyWith(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: AppColors.muted,
-              ),
-            ),
-            const SizedBox(height: 8),
-            _MakingProgress(
-              startedAt: startedAt,
-              waiting: waiting,
-              accent: accent,
-              compact: true,
-            ),
-          ],
+      child: Center(
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2, color: accent),
         ),
       ),
     );
@@ -1354,7 +1438,6 @@ class _MakingProgress extends StatefulWidget {
     required this.startedAt,
     required this.accent,
     this.label,
-    this.compact = false,
     this.waiting = false,
   });
 
@@ -1364,7 +1447,6 @@ class _MakingProgress extends StatefulWidget {
   final DateTime? startedAt;
   final Color accent;
   final String? label;
-  final bool compact;
 
   @override
   State<_MakingProgress> createState() => _MakingProgressState();
@@ -1403,7 +1485,7 @@ class _MakingProgressState extends State<_MakingProgress> {
       borderRadius: BorderRadius.circular(99),
       child: LinearProgressIndicator(
         value: widget.waiting ? null : _value,
-        minHeight: widget.compact ? 6 : 8,
+        minHeight: 8,
         color: widget.accent,
         backgroundColor: widget.accent.withValues(alpha: 0.14),
       ),
@@ -1648,6 +1730,9 @@ class _ShopTile extends StatelessWidget {
   /// Extra tap area around the paw beyond what is drawn.
   static const double _pawTapPad = 4;
 
+  /// How much the character art is enlarged inside a tile.
+  static const double _artZoom = 1.3;
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -1667,28 +1752,38 @@ class _ShopTile extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // The art has wide transparent margins of its own, so the
-              // image nearly fills the tile: the character keeps the size it
-              // had in the bigger three-across tiles, only the card around
-              // it is smaller. The paw and price sit in those margins.
-              FractionallySizedBox(
-                widthFactor: 0.94,
-                heightFactor: 0.94,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final side = constraints.biggest.shortestSide;
-                    final px = (side * MediaQuery.devicePixelRatioOf(context))
-                        .round()
-                        .clamp(1, 720);
-                    return characterImage(
-                      character.assetPath,
-                      fit: BoxFit.contain,
-                      cacheWidth: px,
-                      gaplessPlayback: true,
-                      filterQuality: FilterQuality.none,
-                      isAntiAlias: false,
-                    );
-                  },
+              // The art has wide transparent margins of its own: drawn 1.3x
+              // (the same for every character, so their sizes still compare)
+              // the character fills the tile, still clear of the paw
+              // (top-right) and the price (bottom-left). The card clips it.
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final side = constraints.biggest.shortestSide;
+                        final px =
+                            (side *
+                                    _artZoom *
+                                    MediaQuery.devicePixelRatioOf(context))
+                                .round()
+                                .clamp(1, 720);
+                        return Transform.scale(
+                          scale: _artZoom,
+                          child: characterImage(
+                            character.assetPath,
+                            fit: BoxFit.contain,
+                            cacheWidth: px,
+                            gaplessPlayback: true,
+                            filterQuality: FilterQuality.none,
+                            isAntiAlias: false,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
               if (locked && seedCost == null && !ad)

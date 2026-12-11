@@ -174,21 +174,21 @@ def _failure_reason(e):
 
 _PUSH_TEXT = {
     'ko': {
-        'done': ('내 햄찌가 완성됐어요', '상점 > 내 햄찌에서 확인해 보세요'),
+        'done': ('내 햄찌가 완성됐어요', '상점 > 내 햄찌에서 확인해 보세요 💙'),
         'photo_blocked': ('햄찌를 만들지 못했어요', '이 사진은 AI 안전 기준에 걸려 쓸 수 없어요. 다른 사진으로 해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요'),
         'photo_unreadable': ('햄찌를 만들지 못했어요', '사진을 읽지 못했어요. 다른 사진으로 해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요'),
         'drawing': ('햄찌를 만들지 못했어요', '그림이 잘 나오지 않았어요. 다시 시도해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요'),
         'server': ('햄찌를 만들지 못했어요', '잠시 문제가 있었어요. 다시 시도해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요'),
     },
     'en': {
-        'done': ('Your hamster is ready', 'See it in Shop > Mine'),
+        'done': ('Your hamster is ready', 'See it in Shop > Mine 💙'),
         'photo_blocked': ("Couldn't make your hamster", "This photo didn't pass the AI service's safety rules. Try another one. No seeds or free creations were used"),
         'photo_unreadable': ("Couldn't make your hamster", "We couldn't read the photo. Try another one. No seeds or free creations were used"),
         'drawing': ("Couldn't make your hamster", "The drawing didn't come out right. Please try again. No seeds or free creations were used"),
         'server': ("Couldn't make your hamster", "Something went wrong for a moment. Please try again. No seeds or free creations were used"),
     },
     'ja': {
-        'done': ('ハムスターができました', 'ショップ > マイキャラで確認してください'),
+        'done': ('ハムスターができました', 'ショップ > マイキャラで確認してください 💙'),
         'photo_blocked': ('ハムスターを作成できませんでした', 'この写真はAIの安全基準により使えません。別の写真でお試しください。種や無料作成の回数は消費されていません'),
         'photo_unreadable': ('ハムスターを作成できませんでした', '写真を読み込めませんでした。別の写真でお試しください。種や無料作成の回数は消費されていません'),
         'drawing': ('ハムスターを作成できませんでした', 'うまく描けませんでした。もう一度お試しください。種や無料作成の回数は消費されていません'),
@@ -305,7 +305,8 @@ def make_my_character(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | 
 
     ref.update({'status': 'queued', 'month': month, 'queuedAt': firestore.SERVER_TIMESTAMP})
     try:
-        admin_functions.task_queue('drawmycharacter').enqueue({'jobId': ref.id})
+        # Task functions read the request body's 'data' field.
+        admin_functions.task_queue('drawmycharacter').enqueue({'data': {'jobId': ref.id}})
     except Exception as e:
         print(f'enqueue {ref.id}: {e}')
         ref.update({'status': 'failed', 'reason': 'server', 'error': f'enqueue: {e}'[:300],

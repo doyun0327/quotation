@@ -792,6 +792,12 @@ class AppStrings {
         '今月の無料作成は使用済み · 種6個でもう1回作れます',
       );
   String get myCharacterMake => _t('사진으로 만들기', 'From a photo', '写真から作る');
+  String get myCharacterRetry => _t('다시 만들기', 'Try again', 'もう一度作る');
+  String get myCharacterEmpty => _t(
+        '사진 한 장이면 나만의 햄찌가 생겨요',
+        'One photo is all it takes to make your own hamster',
+        '写真1枚で自分だけのハムスターができます',
+      );
   String get myCharacterMaking => _t('만드는 중', 'Making', '作成中');
   String get myCharacterWaiting => _t('대기 중', 'Waiting', '待機中');
   String get myCharacterQueued => _t(
@@ -852,7 +858,7 @@ class AppStrings {
         '人物の部分だけ選んでください\n服と髪がよく見えるように枠を合わせてください',
       );
   String get myCharacterCropCancel => _t('취소', 'Cancel', 'キャンセル');
-  String get myCharacterCropDone => _t('이 부분으로 만들기', 'Use this', 'この部分で作る');
+  String get myCharacterCropDone => _t('확인', 'OK', 'OK');
   String myCharacterRejected(String reason) => switch (reason) {
         'monthly_used' => _t('이번 달 무료 생성은 이미 사용했어요.', 'This month\'s free creation is already used.', '今月の無料作成はすでに使用済みです。'),
         'not_subscribed' => _t('구독 중이 아니라 무료 생성을 쓸 수 없어요.', 'Free creation is for subscribers.', '無料作成はサブスク会員向けです。'),

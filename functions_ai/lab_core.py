@@ -974,29 +974,54 @@ def fix_forehead(grid, base, keep):
     """Forehead above the face lock: new bangs may cover it (hair stays),
     but wherever skin shows it is the base's own forehead skin, so the
     forehead never changes color and the base skin never shows through
-    the new bangs."""
+    the new bangs.
+
+    Where the new hair leaves forehead bare that the base's bangs covered
+    (a center part, hair pulled back), there is no base skin to copy: that
+    skin is one flat tone, the base face's main one. Picking per-row tones
+    there gave stripes (blush pink, edge greys). Light cells the model
+    left inside that bare skin (a pale grey band) become skin too."""
     gp, bp, kp = grid.load(), base.load(), keep.load()
     y0, y1 = FOREHEAD_ROWS
     face_skin = sorted((bp[x, y] for y in range(70, 87) for x in range(60, 100) if _skin(bp[x, y])), key=_lum)
-    fallback = face_skin[len(face_skin) // 2] if face_skin else None
+    flat = face_skin[len(face_skin) // 2] if face_skin else (252, 240, 233, 255)
+
+    def bare(c):
+        return c[3] and _skin(c)
+
     for y in range(y0, y1):
         for x in range(GRID):
             if kp[x, y]:
                 continue
             g = gp[x, y]
-            if not g[3] or not _skin(g):
+            if not bare(g):
                 continue  # hair, outline or nothing: the model's drawing stays
-            b = bp[x, y]
-            if _skin(b):
-                gp[x, y] = b  # visible forehead: the base's exact skin pixel
-            else:
-                # Skin where the base had hair: use the nearest base skin
-                # tone in this row so the color still matches.
-                near = [bp[xx, y] for xx in range(max(0, x - 6), min(GRID, x + 7)) if _skin(bp[xx, y])]
-                if near:
-                    gp[x, y] = min(near, key=lambda c: abs(_lum(c) - _lum(g)))
-                elif fallback:
-                    gp[x, y] = fallback  # the base's main face skin tone
+            # One flat tone everywhere: the base's own pixels here carry the
+            # shade of its bangs, which reads as a stripe once they are gone.
+            gp[x, y] = flat
+
+    # Light, non-hair cells walled in by bare skin (2+ skin sides): skin.
+    for _ in range(2):
+        edits = []
+        for y in range(y0, y1):
+            for x in range(1, GRID - 1):
+                g = gp[x, y]
+                if kp[x, y] or not g[3] or _skin(g) or _lum(g) < 120:
+                    continue
+                sides = sum(1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                            if 0 <= y + dy < GRID and (_skin(gp[x + dx, y + dy]) or kp[x + dx, y + dy]))
+                if sides >= 2:
+                    edits.append((x, y))
+        for q in edits:
+            gp[q] = flat
+
+    # The face lock's top rows carry the base bangs' shadow. Under a bare
+    # forehead that shadow is a line: there it takes the flat tone too.
+    for y in range(FACE_ROWS[0], FACE_ROWS[0] + 3):
+        for x in range(GRID):
+            c, above = gp[x, y], gp[x, y - 1]
+            if kp[x, y] and _skin(c) and c != flat and above[:3] == flat[:3]:
+                gp[x, y] = flat
 
 
 def post_one(raw_path, base, keep, outline, face_props=False):
