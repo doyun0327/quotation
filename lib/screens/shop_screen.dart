@@ -755,7 +755,10 @@ class _ShopScreenState extends State<ShopScreen> {
         : t.myCharacterSeedsOnly;
     final running = mc.jobs.where((j) => j.inProgress).toList();
     final problem = running.isEmpty ? _mineProblem() : null;
-    final mine = [for (final c in mc.mine) AppCharacter.byId(c.id)];
+    // Favorites (paw) first, then the rest newest first, like the other tabs.
+    final mine = _favoritesFirst([
+      for (final c in mc.mine) AppCharacter.byId(c.id),
+    ]);
 
     final Widget header;
     if (running.isNotEmpty) {

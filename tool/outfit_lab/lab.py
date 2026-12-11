@@ -199,8 +199,12 @@ PROMPT = (
     'Edit image 1: give the character the HAIRSTYLE and HAIR COLOR of the person in '
     'image 2 (length, bangs, parting, updo or bun, ponytail, loose strands, hair '
     'accessories), drawn in the same chibi pixel style, around the unchanged face '
-    'and hamster ears. '
-    'Then dress the character in the outfit worn in image 2. Reproduce the '
+    'and hamster ears. Tied hair stays tied exactly as in the photo: count the '
+    'ponytails, pigtails (twin tails), braids and buns and draw the same number on '
+    'the same sides (two pigtails = one on each side of the head; one side '
+    'ponytail = on that side only); never turn tied hair into loose hair. '
+    'Then dress the character in the outfit worn in image 2, and add no bag, '
+    'hat or other item the person in image 2 does not have. Reproduce the '
     'garment types, layering, colors, patterns, necklines, sleeve and hem lengths, '
     'frills, off-shoulder cuts, shoes and anything worn on the body (bag, scarf, '
     'belt, jewelry) as faithfully as the tiny pixel size allows. Simplify logos, '
@@ -219,7 +223,8 @@ PROMPT = (
     'Style: identical to images 1 and 3+: chunky square pixels on one fixed grid '
     '(each art pixel is a 6x6 block), 1-pixel dark brown outlines, flat colors with '
     '2-3 cel-shading tones, no gradients, no anti-aliasing, no blur, no texture '
-    'noise, no dithering. Plain background, no shadow, no text, no border.'
+    'noise, no dithering. Plain solid magenta (#FF00FF) background exactly like '
+    'image 1, no shadow, no text, no border.'
 )
 
 
@@ -361,8 +366,21 @@ def grid_to_canvas(grid, bg=None):
     return canvas
 
 
+# The models draw on this background instead of white. White is a clothing
+# color; magenta almost never is, so every pixel of background, even a pocket
+# walled in by hair and body, can be told apart and removed (see
+# remove_background). The file names still say "white".
+KEY = (255, 0, 255)
+
+
+def _is_key(c):
+    """Magenta or a magenta blend at an edge (not pink or lavender cloth)."""
+    r, g, b = c[0], c[1], c[2]
+    return r - g > 110 and b - g > 110 and abs(r - b) < 70
+
+
 def on_white(img):
-    bg = Image.new('RGBA', img.size, (255, 255, 255, 255))
+    bg = Image.new('RGBA', img.size, KEY + (255,))
     bg.alpha_composite(img.convert('RGBA'))
     return bg.convert('RGB')
 
@@ -670,6 +688,13 @@ def remove_background(img):
         if x < w - 1: stack.append((x + 1, y))
         if y > 0: stack.append((x, y - 1))
         if y < h - 1: stack.append((x, y + 1))
+    # Key color anywhere, also walled-in pockets the border flood cannot
+    # reach (between a side ponytail and the body, between arm and body).
+    for y in range(h):
+        for x in range(w):
+            c = px[x, y]
+            if c[3] and _is_key(c):
+                px[x, y] = (0, 0, 0, 0)
     return img
 
 
@@ -926,6 +951,85 @@ def fix_face_fringe(grid, base, keep):
     return len(edits)
 
 
+def fill_hair_pockets(grid, keep):
+    """Holes inside the figure (transparent, not reaching the canvas edge).
+    One mostly walled in by hair is hair behind the shoulders the model left
+    as background: it takes the hair color. Others (between an arm and the
+    body, between the legs) are real gaps and stay open."""
+    gp, kp = grid.load(), keep.load()
+    hair = {}
+    for y in range(FOREHEAD_ROWS[0] - 12, FOREHEAD_ROWS[0] + 4):
+        for x in range(GRID):
+            c = gp[x, y]
+            if c[3] and not kp[x, y] and 40 <= _lum(c) < 200 and not _skin(c):
+                hair[c[:3]] = hair.get(c[:3], 0) + 1
+    hair = {c for c, n in hair.items() if n >= 3}
+    if not hair:
+        return 0
+
+    def is_hair(c):
+        return any(sum(abs(c[i] - h[i]) for i in range(3)) <= 30 for h in hair)
+
+    seen, filled = set(), 0
+    for y0 in range(GRID):
+        for x0 in range(GRID):
+            if (x0, y0) in seen or gp[x0, y0][3]:
+                continue
+            comp, stack, edge = [], [(x0, y0)], False
+            seen.add((x0, y0))
+            while stack:
+                x, y = stack.pop()
+                comp.append((x, y))
+                if x in (0, GRID - 1) or y in (0, GRID - 1):
+                    edge = True
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    q = (x + dx, y + dy)
+                    if 0 <= q[0] < GRID and 0 <= q[1] < GRID and q not in seen and not gp[q][3]:
+                        seen.add(q)
+                        stack.append(q)
+            if edge or len(comp) > 400:
+                continue
+            ring = [gp[x + dx, y + dy] for x, y in comp for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                    if 0 <= x + dx < GRID and 0 <= y + dy < GRID and gp[x + dx, y + dy][3]]
+            colored = [c for c in ring if _lum(c) >= 60]        # outlines say nothing
+            hairy = [c for c in colored if is_hair(c)]
+            if not colored or len(hairy) / len(colored) < 0.6:
+                continue
+            fill = tuple(int(statistics.median(c[i] for c in hairy)) for i in range(3)) + (255,)
+            for q in comp:
+                gp[q] = fill
+            filled += len(comp)
+    return filled
+
+
+def drop_floaters(grid, max_cells=4):
+    """Tiny specks floating apart from the figure (8-connected pieces of at
+    most [max_cells]), locked cells included: the ear lock reaches a few base
+    pixels that float once the new hair is drawn differently."""
+    gp = grid.load()
+    seen, dropped = set(), 0
+    for y0 in range(GRID):
+        for x0 in range(GRID):
+            if (x0, y0) in seen or not gp[x0, y0][3]:
+                continue
+            comp, stack = [], [(x0, y0)]
+            seen.add((x0, y0))
+            while stack:
+                x, y = stack.pop()
+                comp.append((x, y))
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        q = (x + dx, y + dy)
+                        if (dx or dy) and 0 <= q[0] < GRID and 0 <= q[1] < GRID                                 and q not in seen and gp[q][3]:
+                            seen.add(q)
+                            stack.append(q)
+            if len(comp) <= max_cells:
+                for q in comp:
+                    gp[q] = (0, 0, 0, 0)
+                dropped += len(comp)
+    return dropped
+
+
 def _blush(c):
     return c[3] and c[0] > 220 and c[0] - c[1] > 45 and c[0] - c[2] > 35
 
@@ -1047,6 +1151,8 @@ def post_one(raw_path, base, keep, outline, face_props=False):
             gp[x, y] = bp[x, y]
     fix_forehead(grid, base, keep)
     clean(grid, keep, outline)
+    fill_hair_pockets(grid, keep)
+    drop_floaters(grid)
     thin_outline(grid, keep)
     fix_face_fringe(grid, base, keep)
     # Rows the figure grew below the base's feet (should be 0).
@@ -1112,8 +1218,8 @@ FIT_PROMPT = (
     'both sides of it.\n\n'
     'Style: identical to image 1: chunky square pixels on one fixed grid (each art '
     'pixel is a 6x6 block), 1-pixel dark brown outlines, flat colors with 2-3 '
-    'cel-shading tones, no gradients, no anti-aliasing, no blur. Plain white '
-    'background, no shadow, no text.'
+    'cel-shading tones, no gradients, no anti-aliasing, no blur. Plain solid '
+    'magenta (#FF00FF) background exactly like image 1, no shadow, no text.'
 )
 
 

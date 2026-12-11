@@ -116,9 +116,35 @@ class TogetherBubble {
         if (sticker.isNotEmpty) 'sticker': sticker,
       };
 
+  /// [raw] without broken UTF-16: half an emoji (a lone surrogate) from an
+  /// older app that cut text by units, or from another device. Text layout
+  /// throws on it ("string is not well-formed UTF-16"), which crashed the
+  /// bubble measuring in [size].
+  static String wellFormed(String raw) {
+    bool high(int u) => u >= 0xD800 && u <= 0xDBFF;
+    bool low(int u) => u >= 0xDC00 && u <= 0xDFFF;
+    final units = raw.codeUnits;
+    final out = <int>[];
+    var broken = false;
+    for (var i = 0; i < units.length; i++) {
+      final u = units[i];
+      if (high(u) && i + 1 < units.length && low(units[i + 1])) {
+        out
+          ..add(u)
+          ..add(units[i + 1]);
+        i++;
+      } else if (high(u) || low(u)) {
+        broken = true;
+      } else {
+        out.add(u);
+      }
+    }
+    return broken ? String.fromCharCodes(out) : raw;
+  }
+
   /// Single line, capped — the home widget draws it without wrapping.
   static String clean(String raw) {
-    final line = raw.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
+    final line = wellFormed(raw).replaceAll(RegExp(r'\s*\n\s*'), ' ').trim();
     // Counted in letters as the field counts them (an emoji is one), not
     // UTF-16 units: cutting by units split emoji in half (shown as �).
     final letters = line.characters;
@@ -291,7 +317,7 @@ abstract final class TogetherBubbleLayout {
     }
     final painter = TextPainter(
       text: TextSpan(
-        text: text.isEmpty ? ' ' : text,
+        text: text.isEmpty ? ' ' : TogetherBubble.wellFormed(text),
         style: style(isPixel: false, font: font),
       ),
       textDirection: TextDirection.ltr,
