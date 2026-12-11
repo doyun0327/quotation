@@ -774,7 +774,7 @@ class AppStrings {
   String get shopGroupFemale => _t('여', 'Women', '女');
   String get shopGroupMale => _t('남', 'Men', '男');
   String get shopGroupSpecial => _t('스페셜', 'Special', 'スペシャル');
-  String get shopGroupMine => _t('내 캐릭터', 'Mine', 'マイキャラ');
+  String get shopGroupMine => _t('내 햄찌', 'Mine', 'マイキャラ');
 
   // "My character": made from the user's photo (functions_ai).
   String get myCharacterTitle =>
@@ -807,9 +807,9 @@ class AppStrings {
   String get myCharacterConsentTitle =>
       _t('사진 사용 안내', 'About your photo', '写真の利用について');
   String get myCharacterConsentBody => _t(
-        '선택한 사진은 햄찌의 헤어와 옷을 그리기 위해 AI 이미지 서비스(Runware: Google, Black Forest Labs 모델)로 전송돼요. 사진은 캐릭터를 만든 뒤 바로 삭제되고 저장하지 않아요. 만들어진 햄찌 그림만 저장돼요.',
-        'Your photo is sent to an AI image service (Runware: Google and Black Forest Labs models) to draw your hamster\'s hair and outfit. It is deleted right after and never stored. Only the finished hamster is saved.',
-        '選んだ写真は、ハムスターの髪型と服を描くためにAI画像サービス（Runware: Google、Black Forest Labsのモデル）に送信されます。写真は作成後すぐに削除され、保存されません。完成したハムスターの絵だけが保存されます。',
+        '사진 속 헤어와 옷을 햄찌에 입히기 위해\nAI 이미지 서비스(Runware)로 사진을 보내요.\n\n사진은 만든 직후 바로 삭제되고,\n완성된 햄찌만 저장돼요.',
+        'To dress your hamster in the hair and outfit from your photo, we send it to an AI image service (Runware).\n\nThe photo is deleted right after, and only the finished hamster is saved.',
+        '写真の髪型と服をハムスターに着せるため、AI画像サービス（Runware）に写真を送ります。\n\n写真は作成後すぐに削除され、完成したハムスターだけが保存されます。',
       );
   String get myCharacterConsentAgree => _t('동의하고 계속', 'Agree and continue', '同意して続ける');
   String get myCharacterConsentCancel => _t('취소', 'Cancel', 'キャンセル');

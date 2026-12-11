@@ -88,6 +88,9 @@ Future<void> main() async {
 
   await visualStyleController.load();
   await fontScaleController.load();
+  // Consent first: the photo-character lists only listen once it is known
+  // (loading it later left them empty until the next sign-in).
+  await CloudConsent.load();
   // Photo characters' cached files first: restoring the saved pick needs them.
   await myCharacterController.load();
   await characterController.load();
@@ -102,7 +105,6 @@ Future<void> main() async {
   });
   await ddayController.load();
   await blockedUsersController.load();
-  await CloudConsent.load();
   await TermsConsent.load();
   await selectionController.syncAfterQuotesReady();
   selectionController.addListener(HomeWidgetSync.syncFromHome);

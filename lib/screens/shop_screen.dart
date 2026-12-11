@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:quotation/widgets/subscribe_flow.dart';
@@ -756,29 +757,11 @@ class _ShopScreenState extends State<ShopScreen> {
                 ),
               ),
               if (running.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: accent,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        t.myCharacterInProgress,
-                        style: AppTheme.body.copyWith(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 10),
+                _MakingProgress(
+                  startedAt: running.first.createdAt,
+                  label: t.myCharacterInProgress,
+                  accent: accent,
                 ),
               ] else if (latestProblem != null) ...[
                 const SizedBox(height: 8),
@@ -809,8 +792,12 @@ class _ShopScreenState extends State<ShopScreen> {
               accent: accent,
               onTap: _busy || running.isNotEmpty ? null : _startMyCharacter,
             ),
-            for (final _ in running)
-              _MakingTile(label: t.myCharacterMaking, accent: accent),
+            for (final job in running)
+              _MakingTile(
+                label: t.myCharacterMaking,
+                accent: accent,
+                startedAt: job.createdAt,
+              ),
             for (final c in mine) _tile(c, selected, accent),
           ],
         ),
@@ -1132,30 +1119,71 @@ class _ShopScreenState extends State<ShopScreen> {
                 color: palette.accent,
               ),
             ),
+            actions: [
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Center(
+                  child: Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(99),
+                    child: InkWell(
+                      onTap: _busy ? null : _showSeedTopUp,
+                      borderRadius: BorderRadius.circular(99),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SunflowerIcon(size: 22),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${sunflowerSeedsController.balance}',
+                              style: AppTheme.body.copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                                color: palette.accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              // Four equal tabs: 여 / 남 / 내 햄찌 / 스페셜.
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                decoration: const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: Color(0xFFE1E8F2))),
+                ),
                 child: Row(
                   children: [
-                    _GroupChip(
+                    _GroupTab(
                       label: t.shopGroupFemale,
                       selected: _group == CharacterGroup.female,
                       accent: palette.accent,
                       onTap: () =>
                           setState(() => _group = CharacterGroup.female),
                     ),
-                    const SizedBox(width: 8),
-                    _GroupChip(
+                    _GroupTab(
                       label: t.shopGroupMale,
                       selected: _group == CharacterGroup.male,
                       accent: palette.accent,
                       onTap: () => setState(() => _group = CharacterGroup.male),
                     ),
-                    const SizedBox(width: 8),
-                    _GroupChip(
+                    _GroupTab(
+                      label: t.shopGroupMine,
+                      selected: _group == CharacterGroup.mine,
+                      accent: palette.accent,
+                      onTap: () => setState(() => _group = CharacterGroup.mine),
+                    ),
+                    _GroupTab(
                       label: t.shopGroupSpecial,
                       selected: _group == CharacterGroup.special,
                       accent: palette.accent,
@@ -1164,40 +1192,6 @@ class _ShopScreenState extends State<ShopScreen> {
                         setState(() => _group = CharacterGroup.special);
                         unawaited(characterController.markPacksSeen());
                       },
-                    ),
-                    const SizedBox(width: 8),
-                    _GroupChip(
-                      label: t.shopGroupMine,
-                      selected: _group == CharacterGroup.mine,
-                      accent: palette.accent,
-                      onTap: () => setState(() => _group = CharacterGroup.mine),
-                    ),
-                    const Spacer(),
-                    Material(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(99),
-                      child: InkWell(
-                        onTap: _busy ? null : _showSeedTopUp,
-                        borderRadius: BorderRadius.circular(99),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const SunflowerIcon(size: 24),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${sunflowerSeedsController.balance}',
-                                style: AppTheme.body.copyWith(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                  color: palette.accent,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                     ),
                   ],
                 ),
@@ -1297,9 +1291,14 @@ class _MakeTile extends StatelessWidget {
 
 /// A character still being made on the server.
 class _MakingTile extends StatelessWidget {
-  const _MakingTile({required this.label, required this.accent});
+  const _MakingTile({
+    required this.label,
+    required this.accent,
+    this.startedAt,
+  });
   final String label;
   final Color accent;
+  final DateTime? startedAt;
 
   @override
   Widget build(BuildContext context) {
@@ -1307,18 +1306,13 @@ class _MakingTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE4ECF7)),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
       ),
-      child: Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2.4, color: accent),
-            ),
-            const SizedBox(height: 8),
             Text(
               label,
               style: AppTheme.body.copyWith(
@@ -1327,6 +1321,12 @@ class _MakingTile extends StatelessWidget {
                 color: AppColors.muted,
               ),
             ),
+            const SizedBox(height: 8),
+            _MakingProgress(
+              startedAt: startedAt,
+              accent: accent,
+              compact: true,
+            ),
           ],
         ),
       ),
@@ -1334,8 +1334,102 @@ class _MakingTile extends StatelessWidget {
   }
 }
 
-class _GroupChip extends StatelessWidget {
-  const _GroupChip({
+/// A bar that fills over the usual drawing time (about 90 s) and waits
+/// near the end until the server answers. The server sends no progress,
+/// so this is time-based: it only shows that the work is moving.
+class _MakingProgress extends StatefulWidget {
+  const _MakingProgress({
+    required this.startedAt,
+    required this.accent,
+    this.label,
+    this.compact = false,
+  });
+
+  final DateTime? startedAt;
+  final Color accent;
+  final String? label;
+  final bool compact;
+
+  @override
+  State<_MakingProgress> createState() => _MakingProgressState();
+}
+
+class _MakingProgressState extends State<_MakingProgress> {
+  static const _usual = 90.0;
+  late final DateTime _shownAt = DateTime.now();
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  double get _value {
+    final start = widget.startedAt ?? _shownAt;
+    final secs = DateTime.now().difference(start).inMilliseconds / 1000;
+    // Eases toward 95 % and stays there until the job is done.
+    final x = (secs / _usual).clamp(0.0, 4.0);
+    return (0.95 * (1 - math.exp(-2.2 * x))).clamp(0.03, 0.95);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = ClipRRect(
+      borderRadius: BorderRadius.circular(99),
+      child: LinearProgressIndicator(
+        value: _value,
+        minHeight: widget.compact ? 6 : 8,
+        color: widget.accent,
+        backgroundColor: widget.accent.withValues(alpha: 0.14),
+      ),
+    );
+    if (widget.label == null) return bar;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                widget.label!,
+                style: AppTheme.body.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            Text(
+              '${(_value * 100).round()}%',
+              style: AppTheme.body.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+                color: widget.accent,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        bar,
+      ],
+    );
+  }
+}
+
+/// One of the four equal tabs over the character grid: label, and an
+/// accent underline when selected.
+class _GroupTab extends StatelessWidget {
+  const _GroupTab({
     required this.label,
     required this.selected,
     required this.accent,
@@ -1353,38 +1447,57 @@ class _GroupChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? accent : Colors.white,
-      borderRadius: BorderRadius.circular(99),
+    return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(99),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: AppTheme.body.copyWith(
-                  color: selected ? Colors.white : accent,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 42,
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.body.copyWith(
+                          color: selected ? accent : AppColors.muted,
+                          fontWeight: selected
+                              ? FontWeight.w900
+                              : FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                    if (dot) ...[
+                      const SizedBox(width: 4),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFFF5A7A),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (dot) ...[
-                const SizedBox(width: 4),
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFF5A7A),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
-            ],
-          ),
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              height: 3,
+              margin: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: selected ? accent : Colors.transparent,
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1538,7 +1651,9 @@ class _ShopTile extends StatelessWidget {
             alignment: Alignment.center,
             children: [
               Padding(
-                padding: const EdgeInsets.all(10),
+                // Room for the paw (top-right) and the price (bottom-left)
+                // so neither touches the character.
+                padding: const EdgeInsets.all(16),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final side = constraints.biggest.shortestSide;

@@ -1101,23 +1101,66 @@ def glasses_on_grid(src, photo, model=FLUX):
     return result, cost
 
 
+CAPTION_MODEL = 'runware:152@2'   # Qwen2.5-VL 7B, about $0.005 a question
+GLASSES_QUESTION = (
+    'Look only at the face of the main person in this photo. Are they wearing '
+    'glasses or sunglasses on their eyes right now (not on the head, not held, '
+    'not on a shirt)? Answer with exactly one word: YES or NO.'
+)
+
+
+def photo_wears_glasses(photo):
+    """Asks a vision model whether the person in the photo wears glasses.
+    Returns (bool, cost USD, answer text). Any doubt or error counts as no:
+    a missing pair is far less jarring than glasses that are not there."""
+    key = keyed('RUNWARE_API_KEY')
+    small = photo.copy()
+    small.thumbnail((768, 768))
+    buf = io.BytesIO()
+    small.convert('RGB').save(buf, 'JPEG', quality=88)
+    task = {
+        'taskType': 'caption', 'taskUUID': str(uuid.uuid4()), 'model': CAPTION_MODEL,
+        'prompt': GLASSES_QUESTION,
+        'inputs': {'image': 'data:image/jpeg;base64,' + b64(buf.getvalue())},
+        'includeCost': True,
+    }
+    try:
+        req = urllib.request.Request('https://api.runware.ai/v1', method='POST', data=json.dumps([task]).encode(),
+                                     headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'})
+        _, raw = http(req, timeout=90)
+        res, _ = json.JSONDecoder().raw_decode(raw.decode('utf-8', 'replace').strip())
+        if res.get('errors'):
+            return False, None, 'error: ' + json.dumps(res['errors'], ensure_ascii=False)[:200]
+        row = res['data'][0]
+        text = (row.get('text') or '').strip()
+        return text.upper().lstrip("\"'* ").startswith('YES'), row.get('cost'), text[:80]
+    except Exception as e:  # noqa: BLE001
+        return False, None, f'error: {e}'[:200]
+
+
 def generate(photo):
     """Photo (PIL image, already cropped to the person) -> the finished
     character as a 640x640 RGBA image, plus a log of costs. Stages:
     Nano Banana 3 designs hair and outfit (and glasses, if any), the design
     is squashed to the base's height, FLUX 3.1 fits it onto the base with
-    face, ears and floor locked, then the glasses are added if the design
-    has them. Raises on any failure (nothing is half-saved)."""
+    face, ears and floor locked, then the glasses are added if a vision
+    model sees them on the photo (otherwise the eyes stay locked throughout). Raises on any failure (nothing is half-saved)."""
     photo = photo_input_image(photo)
     base = Image.open(WORK / 'base_grid.png').convert('RGBA')
     keep = Image.open(WORK / 'keep_grid.png').convert('L')
     outline = base_outline(base)
     log_ = {'costs': {}}
 
-    raw1, info1 = run_runware(photo, NB3, face_props=True)
+    # Glasses only when the photo has them: asked of the photo itself, so
+    # the design model cannot add a pair the person does not wear. Without
+    # glasses the eye band stays locked in every stage.
+    wears_glasses, cost0, answer = photo_wears_glasses(photo)
+    log_['costs']['glasses_check'] = cost0
+    log_['glasses_answer'] = answer
+
+    raw1, info1 = run_runware(photo, NB3, face_props=wears_glasses)
     log_['costs']['design'] = info1.get('cost_usd')
-    design, _ = post_one(io.BytesIO(raw1), base, keep, outline, face_props=True)
-    wears_glasses = len(glasses_frame(design, base)) >= 20
+    design, _ = post_one(io.BytesIO(raw1), base, keep, outline, face_props=wears_glasses)
 
     images = [(WORK / 'base_canvas_white.png').read_bytes(),
               png_bytes(on_white(grid_to_canvas(fit_design_height(design)))),
