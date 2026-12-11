@@ -17,11 +17,25 @@ service cloud.firestore {
     // Only the owner reads it now. App versions before the `profiles` split
     // read a friend's nickname here while accepting an invite; they now fall
     // back to the saved nickname.
+    // The old seed fields are frozen: only the server's wallet counts now.
+    function seedFields() {
+      return ['sunflowerSeeds', 'seedTransactions', 'seedUnlockedCharacters'];
+    }
+
     match /users/{uid} {
       allow get: if isSelf(uid);
       allow list: if false;
-      allow create, update: if isSelf(uid);
+      allow create: if isSelf(uid)
+        && !request.resource.data.keys().hasAny(seedFields());
+      allow update: if isSelf(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(seedFields());
       allow delete: if isSelf(uid);
+    }
+
+    // Sunflower seeds (functions_ai/seeds.py): read your own, never write.
+    match /seedWallets/{uid} {
+      allow get: if isSelf(uid);
+      allow list, write: if false;
     }
 
     // Public: what friends see (nickname, main character). One doc at a time

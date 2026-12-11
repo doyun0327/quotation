@@ -6,7 +6,7 @@ only) and how it pays: `monthly` (subscribers, once a month) or `seeds`
 tool/outfit_lab (lab_core.py is a copy of it), stores the finished 640x640
 PNG, lists it in `myCharacters/{characterId}` and pushes the result. The
 photo is deleted from the job either way and is never written anywhere else.
-A failed generation gives the seeds or the monthly use back.
+Payment is checked before drawing but taken only after the finished\npicture is stored, so a failed generation costs the user nothing.
 """
 import io
 import os
@@ -18,12 +18,14 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from firebase_admin import firestore, initialize_app, messaging, storage
-from firebase_functions import firestore_fn, options
+from firebase_admin import functions as admin_functions
+from firebase_functions import firestore_fn, https_fn, options, tasks_fn
 from firebase_functions.params import SecretParam
 from PIL import Image
 
 os.environ.setdefault('OUTFIT_WORK', os.path.join(os.path.dirname(__file__), 'assets'))
 import lab_core as lab  # noqa: E402  (needs OUTFIT_WORK first)
+import seeds  # noqa: E402
 
 BUCKET = 'dearly-cf730.firebasestorage.app'
 initialize_app(options={'storageBucket': BUCKET})
@@ -71,44 +73,67 @@ def _subscribed(uid):
     return False
 
 
-def _charge(db, uid, pay, month):
-    """Takes the monthly use or the seeds, or raises Rejected."""
+def _check(db, uid, pay, month):
+    """Before drawing: can this request be paid? Nothing is taken yet (the
+    charge comes only after the finished picture is stored). Raises Rejected."""
     if FREE_TEST:
         return
     if pay == 'monthly':
         if not _subscribed(uid):
             raise Rejected('not_subscribed')
-        ref = db.collection('myCharacterQuota').document(uid)
-
-        @firestore.transactional
-        def take(tx):
-            used = ((ref.get(transaction=tx).to_dict() or {}).get(month) or 0)
-            if used >= MONTHLY_FREE:
-                raise Rejected('monthly_used')
-            tx.set(ref, {month: used + 1}, merge=True)
-        take(db.transaction())
+        used = (db.collection('myCharacterQuota').document(uid).get().to_dict() or {}).get(month) or 0
+        if used >= MONTHLY_FREE:
+            raise Rejected('monthly_used')
     else:
-        ref = db.collection('users').document(uid)
-
-        @firestore.transactional
-        def take(tx):
-            bal = int((ref.get(transaction=tx).to_dict() or {}).get('sunflowerSeeds') or 0)
-            if bal < SEED_COST:
-                raise Rejected('not_enough_seeds')
-            tx.set(ref, {'sunflowerSeeds': bal - SEED_COST, 'updatedAt': firestore.SERVER_TIMESTAMP}, merge=True)
-        take(db.transaction())
+        snap = seeds.wallet_ref(db, uid).get()
+        if snap.exists:
+            balance = int((snap.to_dict() or {}).get('balance') or 0)
+        else:  # wallet not opened yet: its opening balance is the old field
+            balance = int((db.collection('users').document(uid).get().to_dict() or {}).get('sunflowerSeeds') or 0)
+        if balance < SEED_COST:
+            raise Rejected('not_enough_seeds')
 
 
-def _refund(db, uid, pay, month):
+def _charge_done(db, uid, pay, month):
+    """After the picture is stored: takes the monthly use or the seeds. One
+    generation per user runs at a time (the lock), so what _check saw still
+    holds; if seeds were spent elsewhere meanwhile, what is left is taken."""
     if FREE_TEST:
         return
     if pay == 'monthly':
         db.collection('myCharacterQuota').document(uid).set(
-            {month: firestore.Increment(-1)}, merge=True)
+            {month: firestore.Increment(1)}, merge=True)
     else:
-        db.collection('users').document(uid).set(
-            {'sunflowerSeeds': firestore.Increment(SEED_COST), 'updatedAt': firestore.SERVER_TIMESTAMP},
-            merge=True)
+        seeds.take_upto(db, uid, SEED_COST)
+
+
+# One generation at a time per user: a second request while one is drawing
+# is turned away (it would pass the check before the first one is paid).
+LOCK_MINUTES = 60  # covers time waiting in line plus drawing
+
+
+def _lock(tx, db, uid, job_id):
+    ref = db.collection('myCharacterLocks').document(uid)
+    cur = ref.get(transaction=tx).to_dict() or {}
+    at = cur.get('at')
+    if cur.get('jobId') not in (None, job_id) and at is not None \
+            and datetime.now(timezone.utc) - at < timedelta(minutes=LOCK_MINUTES):
+        return False
+    tx.set(ref, {'jobId': job_id, 'at': datetime.now(timezone.utc)})
+    return True
+
+
+def _unlock(db, uid, job_id):
+    ref = db.collection('myCharacterLocks').document(uid)
+
+    @firestore.transactional
+    def run(tx):
+        if (ref.get(transaction=tx).to_dict() or {}).get('jobId') == job_id:
+            tx.delete(ref)
+    try:
+        run(db.transaction())
+    except Exception as e:  # noqa: BLE001  (it expires by itself)
+        print('unlock failed', e)
 
 
 def _upload(uid, character_id, png):
@@ -127,13 +152,57 @@ def _tokens(user):
     return list(tokens)
 
 
+# Why a generation failed, as the app and the push explain it.
+#   photo_blocked: the AI service refused the photo (its safety rules)
+#   photo_unreadable: the photo could not be opened
+#   drawing: the drawing came out wrong (our own checks), try again
+#   server: anything else (network, service down)
+_BLOCKED_WORDS = ('safety', 'moderation', 'nsfw', 'prohibited', 'blocked', 'policy',
+                  'inappropriate', 'content filter', 'sensitive', 'violat', 'unsafe')
+
+
+def _failure_reason(e):
+    text = str(e).lower()
+    if any(w in text for w in _BLOCKED_WORDS):
+        return 'photo_blocked'
+    if isinstance(e, (OSError, ValueError)) and ('image' in text or 'identify' in text):
+        return 'photo_unreadable'
+    if 'changed the height' in text:
+        return 'drawing'
+    return 'server'
+
+
+_PUSH_TEXT = {
+    'ko': {
+        'done': ('내 햄찌가 완성됐어요', '상점 > 내 햄찌에서 확인해 보세요'),
+        'photo_blocked': ('햄찌를 만들지 못했어요', '이 사진은 AI 안전 기준에 걸려 쓸 수 없어요. 다른 사진으로 해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요'),
+        'photo_unreadable': ('햄찌를 만들지 못했어요', '사진을 읽지 못했어요. 다른 사진으로 해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요'),
+        'drawing': ('햄찌를 만들지 못했어요', '그림이 잘 나오지 않았어요. 다시 시도해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요'),
+        'server': ('햄찌를 만들지 못했어요', '잠시 문제가 있었어요. 다시 시도해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요'),
+    },
+    'en': {
+        'done': ('Your hamster is ready', 'See it in Shop > Mine'),
+        'photo_blocked': ("Couldn't make your hamster", "This photo didn't pass the AI service's safety rules. Try another one. No seeds or free creations were used"),
+        'photo_unreadable': ("Couldn't make your hamster", "We couldn't read the photo. Try another one. No seeds or free creations were used"),
+        'drawing': ("Couldn't make your hamster", "The drawing didn't come out right. Please try again. No seeds or free creations were used"),
+        'server': ("Couldn't make your hamster", "Something went wrong for a moment. Please try again. No seeds or free creations were used"),
+    },
+    'ja': {
+        'done': ('ハムスターができました', 'ショップ > マイキャラで確認してください'),
+        'photo_blocked': ('ハムスターを作成できませんでした', 'この写真はAIの安全基準により使えません。別の写真でお試しください。種や無料作成の回数は消費されていません'),
+        'photo_unreadable': ('ハムスターを作成できませんでした', '写真を読み込めませんでした。別の写真でお試しください。種や無料作成の回数は消費されていません'),
+        'drawing': ('ハムスターを作成できませんでした', 'うまく描けませんでした。もう一度お試しください。種や無料作成の回数は消費されていません'),
+        'server': ('ハムスターを作成できませんでした', '一時的な問題が起きました。もう一度お試しください。種や無料作成の回数は消費されていません'),
+    },
+}
+
+
 def _push(db, uid, kind, extra):
-    texts = {
-        'my_character_done': ('내 햄찌가 완성됐어요', '상점 > 내 캐릭터에서 확인해 보세요'),
-        'my_character_failed': ('햄찌를 만들지 못했어요', '사용한 해씨나 이번 달 생성 횟수는 돌려드렸어요. 다시 시도해 주세요'),
-    }
-    title, body = texts[kind]
-    tokens = _tokens(db.collection('users').document(uid).get().to_dict() or {})
+    user = db.collection('users').document(uid).get().to_dict() or {}
+    texts = _PUSH_TEXT.get(user.get('locale')) or _PUSH_TEXT['ko']
+    key = 'done' if kind == 'my_character_done' else extra.get('reason', 'server')
+    title, body = texts.get(key) or texts['server']
+    tokens = _tokens(user)
     if not tokens:
         return
     message = messaging.MulticastMessage(
@@ -178,14 +247,23 @@ def _new_character_id():
     return 'my_' + ''.join(secrets.choice(alphabet) for _ in range(16))
 
 
+# How many pictures are drawn at the same time, across all users. More
+# requests wait in the Cloud Tasks queue (status 'queued') and start as soon
+# as a slot frees up, in order. Raise in steps of 50 as usage grows.
+DRAW_AT_ONCE = 50
+DRAW_TIMEOUT = 540
+
+
 @firestore_fn.on_document_created(
     document='myCharacterJobs/{jobId}',
-    secrets=[RUNWARE_API_KEY, REVENUECAT_SECRET_KEY],
-    memory=options.MemoryOption.GB_1,
-    timeout_sec=540,
-    max_instances=10,
+    secrets=[REVENUECAT_SECRET_KEY],
+    memory=options.MemoryOption.MB_512,
+    timeout_sec=60,
+    max_instances=50,
 )
 def make_my_character(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | None]) -> None:
+    """A new request: one per user at a time, checked (nothing taken yet),
+    then put in line for drawing."""
     snap = event.data
     if snap is None:
         return
@@ -199,44 +277,143 @@ def make_my_character(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | 
     def claim(tx):
         cur = (ref.get(transaction=tx).to_dict() or {})
         if cur.get('status') != 'requested':
-            return False
+            return 'skip'
+        if uid and not _lock(tx, db, uid, ref.id):
+            tx.update(ref, {'status': 'rejected', 'reason': 'busy', 'photo': firestore.DELETE_FIELD,
+                            'finishedAt': firestore.SERVER_TIMESTAMP})
+            return 'busy'
         tx.update(ref, {'status': 'charging'})
-        return True
-    if not claim(db.transaction()):
+        return 'go'
+    if claim(db.transaction()) != 'go':
         return
 
     month = _month()
     try:
         if not uid or pay not in ('monthly', 'seeds') or not photo:
             raise Rejected('bad_request')
-        _charge(db, uid, pay, month)
+        _check(db, uid, pay, month)
     except Rejected as r:
         ref.update({'status': 'rejected', 'reason': r.code, 'photo': firestore.DELETE_FIELD,
                     'finishedAt': firestore.SERVER_TIMESTAMP})
+        _unlock(db, uid, ref.id)
         return
     except Exception as e:
         ref.update({'status': 'rejected', 'reason': 'check_failed', 'error': str(e)[:300],
                     'photo': firestore.DELETE_FIELD, 'finishedAt': firestore.SERVER_TIMESTAMP})
+        _unlock(db, uid, ref.id)
         return
 
-    ref.update({'status': 'running', 'month': month, 'startedAt': firestore.SERVER_TIMESTAMP})
+    ref.update({'status': 'queued', 'month': month, 'queuedAt': firestore.SERVER_TIMESTAMP})
+    try:
+        admin_functions.task_queue('drawmycharacter').enqueue({'jobId': ref.id})
+    except Exception as e:
+        print(f'enqueue {ref.id}: {e}')
+        ref.update({'status': 'failed', 'reason': 'server', 'error': f'enqueue: {e}'[:300],
+                    'photo': firestore.DELETE_FIELD, 'finishedAt': firestore.SERVER_TIMESTAMP})
+        _push(db, uid, 'my_character_failed', {'jobId': ref.id, 'reason': 'server'})
+        _unlock(db, uid, ref.id)
+
+
+@tasks_fn.on_task_dispatched(
+    retry_config=options.RetryConfig(max_attempts=3, min_backoff_seconds=10),
+    rate_limits=options.RateLimits(max_concurrent_dispatches=DRAW_AT_ONCE),
+    secrets=[RUNWARE_API_KEY],
+    memory=options.MemoryOption.GB_1,
+    timeout_sec=DRAW_TIMEOUT,
+    max_instances=DRAW_AT_ONCE,
+)
+def drawmycharacter(req: tasks_fn.CallableRequest) -> None:
+    """Draws one queued request, stores it, and only then charges."""
+    job_id = (req.data or {}).get('jobId')
+    if not job_id:
+        return
+    db = firestore.client()
+    ref = db.collection('myCharacterJobs').document(job_id)
+
+    # Only a queued job starts. A retry of a run that died mid-way (the
+    # instance was stopped) finds it 'running' for too long: close it.
+    @firestore.transactional
+    def start(tx):
+        cur = ref.get(transaction=tx).to_dict() or {}
+        status = cur.get('status')
+        if status == 'queued':
+            tx.update(ref, {'status': 'running', 'startedAt': firestore.SERVER_TIMESTAMP})
+            return 'go', cur
+        started = cur.get('startedAt')
+        if status == 'running' and started is not None and \
+                datetime.now(timezone.utc) - started > timedelta(seconds=DRAW_TIMEOUT + 30):
+            tx.update(ref, {'status': 'failed', 'reason': 'server', 'error': 'run stopped',
+                            'photo': firestore.DELETE_FIELD, 'finishedAt': firestore.SERVER_TIMESTAMP})
+            return 'stale', cur
+        return 'skip', cur
+    state, job = start(db.transaction())
+    uid, pay, month = job.get('uid'), job.get('pay'), job.get('month') or _month()
+    if state == 'stale':
+        _push(db, uid, 'my_character_failed', {'jobId': job_id, 'reason': 'server'})
+        _unlock(db, uid, job_id)
+        return
+    if state != 'go':
+        return
+
     try:
         os.environ['RUNWARE_API_KEY'] = RUNWARE_API_KEY.value
-        image, log = lab.generate(_cropped(bytes(photo), job.get('crop')))
+        image, log = lab.generate(_cropped(bytes(job.get('photo')), job.get('crop')))
         buf = io.BytesIO()
         image.save(buf, format='PNG', optimize=True)
         character_id = _new_character_id()
         url = _upload(uid, character_id, buf.getvalue())
+        # The picture is fully drawn and stored: only now is it paid for.
+        _charge_done(db, uid, pay, month)
         db.collection('myCharacters').document(character_id).set({
-            'uid': uid, 'url': url, 'jobId': ref.id,
+            'uid': uid, 'url': url, 'jobId': job_id,
             'createdAt': firestore.SERVER_TIMESTAMP,
         })
         ref.update({'status': 'done', 'characterId': character_id, 'url': url,
                     'costUsd': log.get('total_usd'), 'glasses': log.get('glasses'),
                     'photo': firestore.DELETE_FIELD, 'finishedAt': firestore.SERVER_TIMESTAMP})
-        _push(db, uid, 'my_character_done', {'characterId': character_id, 'jobId': ref.id})
+        _push(db, uid, 'my_character_done', {'characterId': character_id, 'jobId': job_id})
     except Exception as e:
-        _refund(db, uid, pay, month)
-        ref.update({'status': 'failed', 'error': str(e)[:300], 'photo': firestore.DELETE_FIELD,
-                    'finishedAt': firestore.SERVER_TIMESTAMP})
-        _push(db, uid, 'my_character_failed', {'jobId': ref.id})
+        # Nothing was taken: the charge only happens after the picture is
+        # stored, and a failure before that never reaches it.
+        reason = _failure_reason(e)
+        ref.update({'status': 'failed', 'reason': reason, 'error': str(e)[:300],
+                    'photo': firestore.DELETE_FIELD, 'finishedAt': firestore.SERVER_TIMESTAMP})
+        _push(db, uid, 'my_character_failed', {'jobId': job_id, 'reason': reason})
+    finally:
+        _unlock(db, uid, job_id)
+
+
+# ------------------------------------------------------------ sunflower seeds
+def _caller(req):
+    if req.auth is None:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAUTHENTICATED, 'sign in first')
+    return req.auth.uid
+
+
+def _wallet_reply(w):
+    return {'balance': w['balance'], 'unlocked': w['unlocked']}
+
+
+@https_fn.on_call(secrets=[REVENUECAT_SECRET_KEY], max_instances=20)
+def seeds_sync(req: https_fn.CallableRequest) -> dict:
+    """Credits store purchases RevenueCat confirms and returns the wallet.
+    The app calls it after a purchase and whenever it wants the balance."""
+    uid = _caller(req)
+    try:
+        return _wallet_reply(seeds.sync(firestore.client(), uid, REVENUECAT_SECRET_KEY.value))
+    except Exception as e:  # noqa: BLE001
+        print(f'seeds_sync {uid}: {e}')
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.UNAVAILABLE, 'try again')
+
+
+@https_fn.on_call(max_instances=20)
+def seeds_buy_character(req: https_fn.CallableRequest) -> dict:
+    """Spends seeds on one shop character ({characterId})."""
+    uid = _caller(req)
+    character_id = (req.data or {}).get('characterId')
+    try:
+        return _wallet_reply(seeds.buy_character(firestore.client(), uid, character_id))
+    except seeds.SeedError as e:
+        code = (https_fn.FunctionsErrorCode.FAILED_PRECONDITION if e.code == 'insufficient'
+                else https_fn.FunctionsErrorCode.INVALID_ARGUMENT)
+        raise https_fn.HttpsError(code, e.code)

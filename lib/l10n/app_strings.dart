@@ -793,16 +793,16 @@ class AppStrings {
       );
   String get myCharacterMake => _t('사진으로 만들기', 'From a photo', '写真から作る');
   String get myCharacterMaking => _t('만드는 중', 'Making', '作成中');
-  String get myCharacterInProgress => _t(
-        '내 햄찌를 만드는 중이에요. 다 되면 알림으로 알려드릴게요',
-        'Making your hamster. We\'ll notify you when it\'s ready',
-        'ハムスターを作成中です。できたら通知でお知らせします',
+  String get myCharacterWaiting => _t('대기 중', 'Waiting', '待機中');
+  String get myCharacterQueued => _t(
+        '대기 중이에요\n차례가 되면 바로 그릴게요',
+        "You're in line\nWe'll start drawing as soon as it's your turn",
+        '順番待ちです\n順番が来たらすぐに描きます',
       );
-  String get myCharacterStartedTitle => _t('만들기 시작했어요', 'Started', '作成を始めました');
-  String get myCharacterStartedBody => _t(
-        '1~2분 정도 걸려요. 다 되면 알림으로 알려드릴게요. 앱을 닫아도 괜찮아요.',
-        'It takes 1-2 minutes. We\'ll notify you when it\'s ready. You can close the app.',
-        '1〜2分ほどかかります。できたら通知でお知らせします。アプリを閉じても大丈夫です。',
+  String get myCharacterInProgress => _t(
+        '내 햄찌를 만들고 있어요\n완성되면 알림이 가요!',
+        'Making your hamster\nWe\'ll notify you when it\'s ready!',
+        'ハムスターを作成中です\nできたら通知でお知らせします！',
       );
   String get myCharacterConsentTitle =>
       _t('사진 사용 안내', 'About your photo', '写真の利用について');
@@ -856,14 +856,33 @@ class AppStrings {
   String myCharacterRejected(String reason) => switch (reason) {
         'monthly_used' => _t('이번 달 무료 생성은 이미 사용했어요.', 'This month\'s free creation is already used.', '今月の無料作成はすでに使用済みです。'),
         'not_subscribed' => _t('구독 중이 아니라 무료 생성을 쓸 수 없어요.', 'Free creation is for subscribers.', '無料作成はサブスク会員向けです。'),
+        'busy' => _t('이미 만들고 있는 햄찌가 있어요. 완성된 뒤에 다시 해 주세요.', "A hamster is already being made. Try again when it's done.", 'すでに作成中のハムスターがあります。完成してからもう一度お試しください。'),
         'not_enough_seeds' => _t('해씨가 부족해 만들지 못했어요.', 'Not enough seeds, so it wasn\'t made.', '種が足りず作成できませんでした。'),
         _ => _t('만들기를 시작하지 못했어요. 다시 시도해 주세요.', 'Couldn\'t start. Try again.', '作成を開始できませんでした。もう一度お試しください。'),
       };
-  String get myCharacterFailed => _t(
-        '햄찌를 만들지 못했어요. 사용한 해씨나 무료 생성은 돌려드렸어요.',
-        'Couldn\'t make your hamster. Your seeds or free creation were returned.',
-        'ハムスターを作成できませんでした。使った種や無料作成はお返ししました。',
-      );
+  /// [reason] from functions_ai (main.py _failure_reason).
+  String myCharacterFailed(String? reason) => switch (reason) {
+        'photo_blocked' => _t(
+            '이 사진은 AI 안전 기준에 걸려 쓸 수 없어요. 다른 사진으로 해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요.',
+            "This photo didn't pass the AI service's safety rules. Try another one. No seeds or free creations were used.",
+            'この写真はAIの安全基準により使えません。別の写真でお試しください。種や無料作成の回数は消費されていません。',
+          ),
+        'photo_unreadable' => _t(
+            '사진을 읽지 못했어요. 다른 사진으로 해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요.',
+            "We couldn't read the photo. Try another one. No seeds or free creations were used.",
+            '写真を読み込めませんでした。別の写真でお試しください。種や無料作成の回数は消費されていません。',
+          ),
+        'drawing' => _t(
+            '그림이 잘 나오지 않았어요. 다시 시도해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요.',
+            "The drawing didn't come out right. Please try again. No seeds or free creations were used.",
+            'うまく描けませんでした。もう一度お試しください。種や無料作成の回数は消費されていません。',
+          ),
+        _ => _t(
+            '잠시 문제가 있어 햄찌를 만들지 못했어요. 다시 시도해 주세요. 해씨나 무료 생성 횟수는 차감되지 않았어요.',
+            "Something went wrong, so your hamster wasn't made. Please try again. No seeds or free creations were used.",
+            '一時的な問題でハムスターを作成できませんでした。もう一度お試しください。種や無料作成の回数は消費されていません。',
+          ),
+      };
   String get shareEventTitle => _t(
     '방을 만들고 친구를 3명 초대하면 캐릭터가 열려요!',
     'Make a room and invite 3 friends to unlock this character!',
@@ -967,6 +986,11 @@ class AppStrings {
   String get shopUnlocked =>
       _t('캐릭터를 열었어요', 'Character unlocked', 'キャラクターを開放しました');
   String get shopSubscribe => _t('구독하기', 'Subscribe', '登録する');
+  String get sunflowerSeedsOffline => _t(
+        '인터넷 연결을 확인하고 다시 시도해 주세요. 해씨는 사용되지 않았어요.',
+        'Check your connection and try again. No seeds were used.',
+        '接続を確認してもう一度お試しください。種は使われていません。',
+      );
   String get sunflowerSeedsTopUp => _t('충전', 'Top up', 'チャージ');
   String get sunflowerSeedsTopUpTitle =>
       _t('해씨 충전', 'Top up seeds', '種チャージ');

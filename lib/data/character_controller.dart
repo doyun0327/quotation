@@ -58,8 +58,9 @@ class CharacterPack {
     return null;
   }
 
-  List<AppCharacter> get characters =>
-      [for (final id in characterIds) AppCharacter.byId(id)];
+  List<AppCharacter> get characters => [
+    for (final id in characterIds) AppCharacter.byId(id),
+  ];
 }
 
 class AppCharacter {
@@ -100,19 +101,164 @@ class AppCharacter {
   /// as is and add new ids at the end; change the order people see in
   /// [femaleShopOrder] instead. c62/c11 were removed earlier.
   static const _femaleFileOrder = <int>[
-    76, 71, 72, 73, 74, 75, 1, 77, 65, 78, 3, 64, 6, 5, 4, 2, 13, 7, 8, 9, 10, 12,
-    14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
-    36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
-    58, 59, 60, 61, 63, 66, 67, 68, 69, 70,
+    76,
+    71,
+    72,
+    73,
+    74,
+    75,
+    1,
+    77,
+    65,
+    78,
+    3,
+    64,
+    6,
+    5,
+    4,
+    2,
+    13,
+    7,
+    8,
+    9,
+    10,
+    12,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    63,
+    66,
+    67,
+    68,
+    69,
+    70,
     79,
   ];
 
   /// Female shop display order (stable character ids).
   static const femaleShopOrder = <int>[
-    76, 71, 79, 72, 73, 74, 75, 1, 77, 65, 78, 3, 64, 6, 5, 4, 2, 13, 7, 8, 9, 10, 12,
-    14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
-    36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
-    58, 59, 60, 61, 63, 66, 67, 68, 69, 70,
+    76,
+    71,
+    79,
+    72,
+    73,
+    74,
+    75,
+    1,
+    77,
+    65,
+    78,
+    3,
+    64,
+    6,
+    5,
+    4,
+    2,
+    13,
+    7,
+    8,
+    9,
+    10,
+    12,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    63,
+    66,
+    67,
+    68,
+    69,
+    70,
   ];
 
   /// Male art files: `character (n).png` is the n-th id here. Keep this list
@@ -120,10 +266,51 @@ class AppCharacter {
   /// m28 was removed earlier (old file character(26).png); a saved m28 pick
   /// falls back in [byId].
   static const _maleFileOrder = <int>[
-    40, 41, 42, 43, 44, 45, 46,
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-    18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
-    29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
     47,
     48,
   ];
@@ -133,10 +320,53 @@ class AppCharacter {
 
   /// Male shop display order (stable character ids).
   static const maleShopOrder = <int>[
-    47, 40, 39, 48, 41, 42, 43, 44, 45, 46,
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-    18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
-    29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+    47,
+    40,
+    39,
+    48,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
   ];
 
   static final List<AppCharacter> shop = [
@@ -144,7 +374,8 @@ class AppCharacter {
     for (var i = 0; i < femaleShopOrder.length; i++)
       AppCharacter(
         id: 'c${femaleShopOrder[i]}',
-        assetPath: 'assets/images/character/woman/character '
+        assetPath:
+            'assets/images/character/woman/character '
             '(${_femaleFileOrder.indexOf(femaleShopOrder[i]) + 1}).png',
         // Pack characters keep their ids so existing picks still resolve.
         group: CharacterPack.forCharacter('c${femaleShopOrder[i]}') == null
@@ -154,7 +385,8 @@ class AppCharacter {
     for (var i = 0; i < maleShopOrder.length; i++)
       AppCharacter(
         id: 'm${maleShopOrder[i]}',
-        assetPath: 'assets/images/character/man/character '
+        assetPath:
+            'assets/images/character/man/character '
             '(${_maleFileOrder.indexOf(maleShopOrder[i]) + 1}).png',
         isDefault: maleShopOrder[i] == maleDefaultId,
         group: CharacterGroup.male,
@@ -223,6 +455,7 @@ class CharacterController extends ChangeNotifier {
   /// Invite codes to send (any room, any number of rooms) for the event
   /// character.
   static const shareEventGoal = 3;
+
   /// Characters one person can open with ads (lock tiles).
   static const adUnlockLimit = 2;
 
@@ -280,7 +513,8 @@ class CharacterController extends ChangeNotifier {
       // Until the list has arrived after launch, a downloaded one counts as
       // owned (only the owner's phone ever downloads it to pick it).
       return myCharacterController.pathFor(character.id) != null &&
-          (!myCharacterController.listLoaded || myCharacterController.owns(character.id));
+          (!myCharacterController.listLoaded ||
+              myCharacterController.owns(character.id));
     }
     // The event character opens only through the share event.
     if (character.id == AppCharacter.shareEvent.id) return shareEventDone;
@@ -297,13 +531,16 @@ class CharacterController extends ChangeNotifier {
 
   /// Sunflower seeds open a special-pack character any time, and a standard
   /// one once the free video unlocks are used up.
+  // Photo characters are never bought: not with seeds, not with a video.
   bool canUnlockWithSeeds(AppCharacter character) =>
+      !MyCharacterController.isMine(character.id) &&
       character.id != AppCharacter.shareEvent.id &&
       !character.isDefault &&
       !isUsable(character) &&
       (character.pack != null || adUnlocksLeft <= 0);
 
   bool canUnlockWithAd(AppCharacter character) =>
+      !MyCharacterController.isMine(character.id) &&
       character.pack == null &&
       character.id != AppCharacter.shareEvent.id &&
       !isUsable(character) &&
@@ -369,8 +606,7 @@ class CharacterController extends ChangeNotifier {
     await prefs.setString(_seenPacksKey, jsonEncode(_seenPacks.toList()));
   }
 
-  bool isFavorite(AppCharacter character) =>
-      _favorites.contains(character.id);
+  bool isFavorite(AppCharacter character) => _favorites.contains(character.id);
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();

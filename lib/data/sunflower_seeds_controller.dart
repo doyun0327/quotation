@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
@@ -31,30 +32,59 @@ enum SunflowerSeedPack {
   }
 }
 
-/// Soft currency for special-pack characters only (2 seeds each).
+/// Sunflower seeds: open characters (2 each) and photo hamsters (6).
 ///
-/// Signed in, the account's balance in Firestore is the real one and this
-/// phone keeps a copy plus the changes it has not sent yet:
-/// - [_pendingTx]: store purchases credited here, by transaction id. The
-///   account keeps the ids it has counted, so a purchase seen on two phones
-///   is counted once.
-/// - [_pendingDelta]: seeds spent here while the account could not be
-///   reached (and, once, a signed-out balance from before this version).
-/// Syncing adds those to the account's balance and takes the result, so a
-/// phone with an old, higher copy can no longer bring spent seeds back.
+/// With an account (signed in, cloud consent given) the server keeps the
+/// balance in `seedWallets/{uid}`, which this app can read but not write.
+/// Store purchases are added by the server after RevenueCat confirms them
+/// ([sync], the `seeds_sync` function), and seeds are spent through the
+/// server too (`seeds_buy_character`; photo hamsters in their own job).
+/// Nothing on the phone can change that balance.
 ///
-/// Seeds come from the store's transaction list ([creditStoreTransactions]),
-/// so a purchase still lands when the app closed right after paying or the
-/// payment was approved later.
+/// Without an account the seeds stay on this phone only ([_balance] and the
+/// purchases credited here), as before.
 class SunflowerSeedsController extends ChangeNotifier {
   SunflowerSeedsController() {
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+      _listenWallet();
       if (user == null) {
         unawaited(_forgetAccountBalance());
         return;
       }
       unawaited(sync());
     });
+  }
+
+  final _functions = FirebaseFunctions.instanceFor(region: 'us-central1');
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _walletSub;
+  String? _walletUid;
+
+  /// Follows the server wallet: every change made by the server (a
+  /// purchase credited, a hamster paid or refunded) shows up here.
+  void _listenWallet() {
+    final uid = _cloudUid;
+    if (uid == _walletUid) return;
+    _walletSub?.cancel();
+    _walletSub = null;
+    _walletUid = uid;
+    if (uid == null) return;
+    _walletSub = _db.collection('seedWallets').doc(uid).snapshots().listen((
+      snap,
+    ) {
+      final data = snap.data();
+      if (data == null) return; // not opened yet: the next sync opens it
+      _applyWallet(data);
+    }, onError: (e) => debugPrint('seedWallet: $e'));
+  }
+
+  void _applyWallet(Map<String, dynamic> data) {
+    final next = ((data['balance'] as num?)?.toInt() ?? 0).clamp(0, 1 << 30);
+    final unlocked = _readStringList(data['unlocked']);
+    unawaited(characterController.addSeedUnlocked(unlocked));
+    if (next == _balance) return;
+    _balance = next;
+    notifyListeners();
+    unawaited(_persistLocal());
   }
 
   /// Signed out: the account's seeds stay with the account. This phone keeps
@@ -75,9 +105,6 @@ class SunflowerSeedsController extends ChangeNotifier {
   static const _pendingTxKey = 'sunflower_seeds_pending_tx';
   static const _creditedTxKey = 'sunflower_seeds_credited_tx';
   static const _ledgerSinceKey = 'sunflower_seeds_ledger_since';
-  static const _cloudBalanceField = 'sunflowerSeeds';
-  static const _cloudUnlockedField = 'seedUnlockedCharacters';
-  static const _cloudTxField = 'seedTransactions';
 
   final _db = FirebaseFirestore.instance;
   StreamSubscription<User?>? _authSub;
@@ -122,10 +149,9 @@ class SunflowerSeedsController extends ChangeNotifier {
       // consent later, and Firebase can restore the user a moment late).
       if (CloudConsent.accepted && FirebaseAuth.instance.currentUser == null) {
         try {
-          await FirebaseAuth.instance
-              .authStateChanges()
-              .first
-              .timeout(const Duration(seconds: 3));
+          await FirebaseAuth.instance.authStateChanges().first.timeout(
+            const Duration(seconds: 3),
+          );
         } catch (_) {}
       }
       _pendingDelta = _cloudUid == null ? _balance : 0;
@@ -145,6 +171,7 @@ class SunflowerSeedsController extends ChangeNotifier {
     await _persistLocal();
     _loaded = true;
     notifyListeners();
+    _listenWallet();
     unawaited(sync());
   }
 
@@ -168,6 +195,12 @@ class SunflowerSeedsController extends ChangeNotifier {
     bool justBought = false,
   }) async {
     await load();
+    // With an account the server counts purchases (it asks RevenueCat).
+    if (_cloudUid != null) {
+      final before = _balance;
+      await sync();
+      return (_balance - before).clamp(0, 1 << 30);
+    }
     var added = 0;
     var changed = false;
     for (final tx in transactions) {
@@ -189,7 +222,6 @@ class SunflowerSeedsController extends ChangeNotifier {
     if (!changed) return 0;
     if (added > 0) notifyListeners();
     await _persistLocal();
-    if (added > 0) unawaited(sync());
     return added;
   }
 
@@ -203,47 +235,31 @@ class SunflowerSeedsController extends ChangeNotifier {
     }
     await load();
 
-    final uid = _cloudUid;
-    if (uid != null && await sync()) {
+    // With an account only the server can spend: `offline` when it cannot
+    // be reached (nothing is spent then).
+    if (_cloudUid != null) {
       try {
-        final left = await _db.runTransaction<int?>((tx) async {
-          final ref = _db.collection('users').doc(uid);
-          final data = (await tx.get(ref)).data() ?? {};
-          final bal = (data[_cloudBalanceField] as num?)?.toInt() ?? 0;
-          final unlocked = <String>{
-            ..._readStringList(data[_cloudUnlockedField]),
-            ...characterController.seedUnlockedIds,
-          };
-          // Another phone of this account already bought it: no charge.
-          if (unlocked.contains(character.id)) return bal;
-          if (bal < costPerCharacter) return null;
-          unlocked.add(character.id);
-          tx.set(ref, {
-            _cloudBalanceField: bal - costPerCharacter,
-            _cloudUnlockedField: unlocked.toList(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-          return bal - costPerCharacter;
-        });
-        if (left == null) return 'insufficient';
-        _balance = _withPending(left);
-        notifyListeners();
-        await _persistLocal();
+        final res = await _functions
+            .httpsCallable('seeds_buy_character')
+            .call<Map<String, dynamic>>({'characterId': character.id});
+        _applyWallet(Map<String, dynamic>.from(res.data));
         await characterController.unlockWithSeeds(character);
         return null;
+      } on FirebaseFunctionsException catch (e) {
+        debugPrint('seeds_buy_character: ${e.code} ${e.message}');
+        if (e.message == 'insufficient') return 'insufficient';
+        return 'offline';
       } catch (e) {
-        debugPrint('SunflowerSeeds.buyCharacter cloud: $e');
-        // Spend here and tell the account on the next sync.
+        debugPrint('seeds_buy_character: $e');
+        return 'offline';
       }
     }
 
     if (_balance < costPerCharacter) return 'insufficient';
     _balance -= costPerCharacter;
-    _pendingDelta -= costPerCharacter;
     notifyListeners();
     await _persistLocal();
     await characterController.unlockWithSeeds(character);
-    unawaited(sync());
     return null;
   }
 
@@ -274,49 +290,13 @@ class SunflowerSeedsController extends ChangeNotifier {
 
   Future<bool> _syncOnce() async {
     if (!_loaded) return false;
-    final uid = _cloudUid;
-    if (uid == null) return false;
-    // What this round sends. Changes made while it runs wait for the next.
-    final sentDelta = _pendingDelta;
-    final sentTx = Map<String, int>.of(_pendingTx);
+    _listenWallet();
+    if (_cloudUid == null) return false;
     try {
-      final result = await _db.runTransaction((tx) async {
-        final ref = _db.collection('users').doc(uid);
-        final data = (await tx.get(ref)).data() ?? {};
-        final cloudBal = (data[_cloudBalanceField] as num?)?.toInt();
-        final counted = <String>{..._readStringList(data[_cloudTxField])};
-        final unlocked = <String>{
-          ..._readStringList(data[_cloudUnlockedField]),
-          ...characterController.seedUnlockedIds,
-        };
-        // Only this phone's unsent changes go to the account, never the
-        // copy of a balance: that copy may be another account's (signed out
-        // and in with a different one on this phone).
-        var bought = 0;
-        sentTx.forEach((id, amount) {
-          if (!counted.contains(id)) bought += amount;
-        });
-        var next = (cloudBal ?? 0) + bought + sentDelta;
-        if (next < 0) next = 0;
-        counted.addAll(sentTx.keys);
-        tx.set(ref, {
-          _cloudBalanceField: next,
-          _cloudTxField: counted.toList(),
-          _cloudUnlockedField: unlocked.toList(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-        return (balance: next, counted: counted, unlocked: unlocked);
-      });
-      _pendingDelta -= sentDelta;
-      for (final id in sentTx.keys) {
-        _pendingTx.remove(id);
-      }
-      _creditedTx.addAll(result.counted);
-      final before = _balance;
-      _balance = _withPending(result.balance);
-      await _persistLocal();
-      await characterController.addSeedUnlocked(result.unlocked);
-      if (_balance != before) notifyListeners();
+      final res = await _functions
+          .httpsCallable('seeds_sync')
+          .call<Map<String, dynamic>>();
+      _applyWallet(Map<String, dynamic>.from(res.data));
       return true;
     } catch (e) {
       debugPrint('SunflowerSeeds.sync: $e');
@@ -354,6 +334,7 @@ class SunflowerSeedsController extends ChangeNotifier {
   @override
   void dispose() {
     _authSub?.cancel();
+    _walletSub?.cancel();
     super.dispose();
   }
 }

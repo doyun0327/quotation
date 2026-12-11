@@ -1,7 +1,7 @@
 name: quotation
 description: "Quotation app"
 publish_to: 'none'
-version: 1.0.23+96
+version: 1.0.23+98
 
 environment:
   sdk: ^3.12.2
@@ -36,6 +36,7 @@ dependencies:
   firebase_app_check: ^0.4.9
   firebase_crashlytics: ^5.4.1
   package_info_plus: ^10.2.2
+  cloud_functions: ^6.5.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

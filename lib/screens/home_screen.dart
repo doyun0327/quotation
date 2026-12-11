@@ -405,7 +405,8 @@ class _HomeQuoteCardState extends State<_HomeQuoteCard> {
     const tagHeight = 26.0;
     const tagGap = 2.0;
     // Scale so body + name tag take exactly [_groupShare] of the box height.
-    final bodyHeight = boxHeight * _groupShare - tagGap - tagHeight;
+    // 0.97: the character drawn 3% smaller than the space it is given.
+    final bodyHeight = (boxHeight * _groupShare - tagGap - tagHeight) * 0.97;
     final drawnH = bodyHeight / (ink.bottom - ink.top);
     final drawnW = drawnH / ink.aspect;
     final bodyWidth = drawnW * (ink.right - ink.left);

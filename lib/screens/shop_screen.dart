@@ -335,6 +335,10 @@ class _ShopScreenState extends State<ShopScreen> {
       await _select(character);
       return;
     }
+    if (code == 'offline') {
+      _toast(AppStrings.current.sunflowerSeedsOffline);
+      return;
+    }
     if (code != null) return;
     _toast(AppStrings.current.sunflowerSeedsBought);
     await _select(character);
@@ -601,9 +605,9 @@ class _ShopScreenState extends State<ShopScreen> {
           ),
         ),
         GridView.count(
-          crossAxisCount: 3,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
+          crossAxisCount: 4,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: [_tile(event, selected, accent)],
@@ -687,9 +691,9 @@ class _ShopScreenState extends State<ShopScreen> {
               ),
             ),
           GridView.count(
-            crossAxisCount: 3,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
+            crossAxisCount: 4,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             children: [
@@ -715,16 +719,22 @@ class _ShopScreenState extends State<ShopScreen> {
         ? t.myCharacterMonthlyUsed
         : t.myCharacterSeedsOnly;
     final running = mc.jobs.where((j) => j.inProgress).toList();
-    MyCharacterJob? latestProblem;
+    // A failure note only while the newest request is the one that failed:
+    // an old failure must not show after a later one succeeded.
+    MyCharacterJob? latest;
     for (final j in mc.jobs) {
-      if (j.status != 'rejected' && j.status != 'failed') continue;
-      if (latestProblem == null ||
-          (j.createdAt ?? DateTime(0)).isAfter(
-            latestProblem.createdAt ?? DateTime(0),
+      if (latest == null ||
+          (j.createdAt ?? DateTime(2100)).isAfter(
+            latest.createdAt ?? DateTime(2100),
           )) {
-        latestProblem = j;
+        latest = j;
       }
     }
+    final latestProblem =
+        latest != null &&
+            (latest.status == 'rejected' || latest.status == 'failed')
+        ? latest
+        : null;
     final mine = [for (final c in mc.mine) AppCharacter.byId(c.id)];
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -759,15 +769,18 @@ class _ShopScreenState extends State<ShopScreen> {
               if (running.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 _MakingProgress(
-                  startedAt: running.first.createdAt,
-                  label: t.myCharacterInProgress,
+                  startedAt: running.first.startedAt,
+                  waiting: running.first.waiting,
+                  label: running.first.waiting
+                      ? t.myCharacterQueued
+                      : t.myCharacterInProgress,
                   accent: accent,
                 ),
               ] else if (latestProblem != null) ...[
                 const SizedBox(height: 8),
                 Text(
                   latestProblem.status == 'failed'
-                      ? t.myCharacterFailed
+                      ? t.myCharacterFailed(latestProblem.reason)
                       : t.myCharacterRejected(latestProblem.reason ?? ''),
                   style: AppTheme.body.copyWith(
                     fontSize: 12.5,
@@ -781,9 +794,9 @@ class _ShopScreenState extends State<ShopScreen> {
         ),
         const SizedBox(height: 12),
         GridView.count(
-          crossAxisCount: 3,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
+          crossAxisCount: 4,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: [
@@ -794,11 +807,16 @@ class _ShopScreenState extends State<ShopScreen> {
             ),
             for (final job in running)
               _MakingTile(
-                label: t.myCharacterMaking,
+                label: job.waiting ? t.myCharacterWaiting : t.myCharacterMaking,
                 accent: accent,
-                startedAt: job.createdAt,
+                startedAt: job.startedAt,
+                waiting: job.waiting,
               ),
-            for (final c in mine) _tile(c, selected, accent),
+            for (final c in mine)
+              if (mc.pathFor(c.id) == null)
+                _MakingTile(label: t.myCharacterMaking, accent: accent)
+              else
+                _tile(c, selected, accent),
           ],
         ),
       ],
@@ -932,23 +950,12 @@ class _ShopScreenState extends State<ShopScreen> {
       return;
     }
     if (!mounted) return;
-    setState(() => _busy = false);
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(t.myCharacterStartedTitle, style: AppTheme.body),
-        content: Text(
-          t.myCharacterStartedBody,
-          style: AppTheme.body.copyWith(fontSize: 14, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(t.premiumLockedDismiss),
-          ),
-        ],
-      ),
-    );
+    // No popup: the 내 햄찌 tab shows the progress bar and the push comes
+    // when it is done.
+    setState(() {
+      _busy = false;
+      _group = CharacterGroup.mine;
+    });
   }
 
   static const _myCharacterConsentKey = 'my_character_photo_consent';
@@ -1216,9 +1223,9 @@ class _ShopScreenState extends State<ShopScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              mainAxisSpacing: 12,
-                              crossAxisSpacing: 12,
+                              crossAxisCount: 4,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
                               childAspectRatio: 1,
                             ),
                         itemCount: characters.length,
@@ -1268,14 +1275,16 @@ class _MakeTile extends StatelessWidget {
                 Icon(
                   Icons.add_a_photo_outlined,
                   color: onTap == null ? AppColors.muted : accent,
-                  size: 26,
+                  size: 22,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
                   label,
                   textAlign: TextAlign.center,
+                  maxLines: 2,
                   style: AppTheme.body.copyWith(
-                    fontSize: 12,
+                    fontSize: 11,
+                    height: 1.2,
                     fontWeight: FontWeight.w800,
                     color: onTap == null ? AppColors.muted : accent,
                   ),
@@ -1295,7 +1304,9 @@ class _MakingTile extends StatelessWidget {
     required this.label,
     required this.accent,
     this.startedAt,
+    this.waiting = false,
   });
+  final bool waiting;
   final String label;
   final Color accent;
   final DateTime? startedAt;
@@ -1309,14 +1320,14 @@ class _MakingTile extends StatelessWidget {
         border: Border.all(color: accent.withValues(alpha: 0.35)),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 9),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
               label,
               style: AppTheme.body.copyWith(
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w800,
                 color: AppColors.muted,
               ),
@@ -1324,6 +1335,7 @@ class _MakingTile extends StatelessWidget {
             const SizedBox(height: 8),
             _MakingProgress(
               startedAt: startedAt,
+              waiting: waiting,
               accent: accent,
               compact: true,
             ),
@@ -1343,7 +1355,11 @@ class _MakingProgress extends StatefulWidget {
     required this.accent,
     this.label,
     this.compact = false,
+    this.waiting = false,
   });
+
+  /// In line, not drawing yet: a moving bar with no percentage.
+  final bool waiting;
 
   final DateTime? startedAt;
   final Color accent;
@@ -1386,7 +1402,7 @@ class _MakingProgressState extends State<_MakingProgress> {
     final bar = ClipRRect(
       borderRadius: BorderRadius.circular(99),
       child: LinearProgressIndicator(
-        value: _value,
+        value: widget.waiting ? null : _value,
         minHeight: widget.compact ? 6 : 8,
         color: widget.accent,
         backgroundColor: widget.accent.withValues(alpha: 0.14),
@@ -1409,14 +1425,15 @@ class _MakingProgressState extends State<_MakingProgress> {
                 ),
               ),
             ),
-            Text(
-              '${(_value * 100).round()}%',
-              style: AppTheme.body.copyWith(
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-                color: widget.accent,
+            if (!widget.waiting)
+              Text(
+                '${(_value * 100).round()}%',
+                style: AppTheme.body.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  color: widget.accent,
+                ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 6),
@@ -1650,10 +1667,13 @@ class _ShopTile extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Padding(
-                // Room for the paw (top-right) and the price (bottom-left)
-                // so neither touches the character.
-                padding: const EdgeInsets.all(16),
+              // The art has wide transparent margins of its own, so the
+              // image nearly fills the tile: the character keeps the size it
+              // had in the bigger three-across tiles, only the card around
+              // it is smaller. The paw and price sit in those margins.
+              FractionallySizedBox(
+                widthFactor: 0.94,
+                heightFactor: 0.94,
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final side = constraints.biggest.shortestSide;

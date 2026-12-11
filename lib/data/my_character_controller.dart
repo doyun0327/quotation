@@ -26,16 +26,28 @@ class MyCharacterJob {
     required this.status,
     this.reason,
     this.createdAt,
+    this.startedAt,
   });
   final String id;
 
-  /// requested, charging, running, done, rejected, failed.
+  /// requested, charging, queued (waiting in line), running, done,
+  /// rejected, failed.
   final String status;
   final String? reason;
   final DateTime? createdAt;
 
+  /// When drawing began (it waits in line before that).
+  final DateTime? startedAt;
+
+  /// Checked and waiting in line for a free drawing slot.
+  bool get waiting =>
+      status == 'requested' || status == 'charging' || status == 'queued';
+
   bool get inProgress =>
-      status == 'requested' || status == 'charging' || status == 'running';
+      status == 'requested' ||
+      status == 'charging' ||
+      status == 'queued' ||
+      status == 'running';
 }
 
 /// Generated characters: the user's own list and jobs, and a file cache of
@@ -165,6 +177,7 @@ class MyCharacterController extends ChangeNotifier {
                     id: d.id,
                     status: (d.data()['status'] as String?) ?? 'requested',
                     reason: d.data()['reason'] as String?,
+                    startedAt: (d.data()['startedAt'] as Timestamp?)?.toDate(),
                     createdAt: (d.data()['createdAt'] as Timestamp?)?.toDate(),
                   ),
             ];

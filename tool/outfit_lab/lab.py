@@ -246,6 +246,63 @@ def http(req, timeout=300):
         return e.code, e.read()
 
 
+
+# Runware sometimes answers "too busy" (rate limit, a full queue, a timeout)
+# instead of an image. Those are worth another try after a pause; anything
+# else (a refused photo, a bad key, a bad request) fails at once.
+RETRY_WAITS = (4, 12, 30)           # seconds before the 2nd, 3rd, 4th try
+_RETRY_STATUS = {408, 425, 429, 500, 502, 503, 504}
+_RETRY_WORDS = ('rate limit', 'ratelimit', 'too many', 'timeout', 'timed out',
+                'overload', 'busy', 'queue', 'unavailable', 'try again', 'retryafter')
+
+
+def _retry_after(errors):
+    """Seconds Runware asks us to wait, if it says (clamped to 1..60)."""
+    for e in errors or []:
+        v = e.get('retryAfter') if isinstance(e, dict) else None
+        if isinstance(v, (int, float)) and v > 0:
+            secs = v / 1000 if v > 1000 else v
+            return min(max(secs, 1), 60)
+    return None
+
+
+def runware_post(tasks, timeout=200):
+    """POSTs [tasks] to Runware and returns the decoded reply, retrying the
+    "busy" kinds of failure with pauses. Raises RuntimeError otherwise."""
+    key = keyed('RUNWARE_API_KEY')
+    body = json.dumps(tasks).encode()
+    last = None
+    for attempt in range(len(RETRY_WAITS) + 1):
+        wait = None
+        try:
+            req = urllib.request.Request('https://api.runware.ai/v1', method='POST', data=body,
+                                         headers={'Authorization': f'Bearer {key}',
+                                                  'Content-Type': 'application/json'})
+            status, raw = http(req, timeout=timeout)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            last = RuntimeError(f'runware network timeout/error: {e}')
+        else:
+            text = raw.decode('utf-8', 'replace').strip()
+            try:
+                # raw_decode: tolerate anything after the JSON document.
+                res, _ = json.JSONDecoder().raw_decode(text)
+            except ValueError:
+                res = None
+            errors = res.get('errors') if isinstance(res, dict) else None
+            if isinstance(res, dict) and not errors and status < 400:
+                return res
+            detail = (json.dumps(errors, ensure_ascii=False)[:600] if errors
+                      else f'not JSON ({len(text)} chars): {text[:200]}')
+            last = RuntimeError(f'runware {status}: {detail}')
+            low = detail.lower()
+            if status not in _RETRY_STATUS and not any(w in low for w in _RETRY_WORDS):
+                raise last
+            wait = _retry_after(errors)
+        if attempt < len(RETRY_WAITS):
+            time.sleep(wait or RETRY_WAITS[attempt])
+    raise last
+
+
 def keyed(name):
     v = os.environ.get(name, '').strip()
     if not v:
@@ -503,20 +560,7 @@ def run_runware(photo, model, face_props=False):
         task['settings'] = {'background': 'transparent'}
 
     def call(tasks, timeout=200):
-        req = urllib.request.Request('https://api.runware.ai/v1', method='POST',
-                                     data=json.dumps(tasks).encode(),
-                                     headers={'Authorization': f'Bearer {key}',
-                                              'Content-Type': 'application/json'})
-        status, raw = http(req, timeout=timeout)
-        text = raw.decode('utf-8', 'replace').strip()
-        try:
-            # raw_decode: tolerate anything after the JSON document.
-            res, _ = json.JSONDecoder().raw_decode(text)
-        except ValueError:
-            raise RuntimeError(f'runware {status}: not JSON ({len(text)} chars): {text[:200]}')
-        if res.get('errors'):
-            raise RuntimeError(f'runware {status}: {json.dumps(res["errors"], ensure_ascii=False)[:600]}')
-        return res
+        return runware_post(tasks, timeout=timeout)
 
     res = call([task])
     deadline = time.time() + 600
@@ -816,6 +860,72 @@ def clean(grid, keep, outline):
     return grid
 
 
+def thin_outline(grid, keep):
+    """The base art has a 1-cell outline with a lighter fill right inside.
+    Models often draw the rim 2 cells thick (outline plus a dark band), which
+    reads as a heavy edge next to shop characters. Where a dark cell sits
+    just inside the outline and the cell beyond it is clearly lighter, it
+    takes that lighter color, so the rim is 1 cell again. Dark clothes stay
+    (the cell beyond is dark too); the locked face and ears are not touched."""
+    gp, kp = grid.load(), keep.load()
+
+    def opaque(x, y):
+        return 0 <= x < GRID and 0 <= y < GRID and gp[x, y][3]
+
+    edits = {}
+    for y in range(GRID):
+        for x in range(GRID):
+            if not gp[x, y][3]:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                if opaque(x - dx, y - dy):
+                    continue                      # not air on this side
+                cx, cy, fx, fy = x + dx, y + dy, x + 2 * dx, y + 2 * dy
+                if not (opaque(cx, cy) and opaque(fx, fy)) or kp[cx, cy]:
+                    continue
+                c, f = gp[cx, cy], gp[fx, fy]
+                # the inner cell must not touch the air itself
+                if any(not opaque(cx + ex, cy + ey) for ex, ey in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    continue
+                if _lum(c) < 70 and _lum(f) >= _lum(c) + 22:
+                    edits[(cx, cy)] = f
+    for p, col in edits.items():
+        gp[p] = col
+    return len(edits)
+
+
+def fix_face_fringe(grid, base, keep):
+    """Where the drawn hair meets the locked face, models leave a 1-cell
+    halo in some other color (yellowish, grey). Such a cell, touching the
+    face skin and next to hair, takes the hair's color. Skin-colored cells
+    (bangs gaps, forehead) and anything below the chin stay as drawn."""
+    gp, bp, kp = grid.load(), base.load(), keep.load()
+    skin = [bp[x, y][:3] for y in range(FACE_ROWS[0], FACE_ROWS[1]) for x in range(GRID)
+            if kp[x, y] and bp[x, y][3] and _lum(bp[x, y]) > 200]
+    skin_ref = tuple(int(statistics.median(c[i] for c in skin)) for i in range(3)) if skin else (250, 238, 230)
+
+    def dist(a, b):
+        return sum(abs(a[i] - b[i]) for i in range(3))
+
+    edits = {}
+    for y in range(min(NECK_ROW, GRID)):
+        for x in range(GRID):
+            c = gp[x, y]
+            if not c[3] or kp[x, y] or _lum(c) <= 95 or dist(c, skin_ref) < 60:
+                continue
+            nb = [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                  if 0 <= x + dx < GRID and 0 <= y + dy < GRID]
+            if not any(kp[q] and gp[q][3] and dist(gp[q], skin_ref) < 40 for q in nb):
+                continue
+            hair = [gp[q] for q in nb if not kp[q] and gp[q][3] and _lum(gp[q]) < 90]
+            if not hair:
+                continue
+            edits[(x, y)] = tuple(int(statistics.median(h[i] for h in hair)) for i in range(3)) + (255,)
+    for q, col in edits.items():
+        gp[q] = col
+    return len(edits)
+
+
 def _blush(c):
     return c[3] and c[0] > 220 and c[0] - c[1] > 45 and c[0] - c[2] > 35
 
@@ -912,6 +1022,8 @@ def post_one(raw_path, base, keep, outline, face_props=False):
             gp[x, y] = bp[x, y]
     fix_forehead(grid, base, keep)
     clean(grid, keep, outline)
+    thin_outline(grid, keep)
+    fix_face_fringe(grid, base, keep)
     # Rows the figure grew below the base's feet (should be 0).
     return grid, {'scale': s, 'dx': dx, 'dy': dy, 'head_error': round(err, 1),
                   'taller_rows': taller}
@@ -1014,15 +1126,13 @@ def runware_edit(model, prompt, images, mask):
         'outputType': 'URL', 'outputFormat': 'PNG', 'includeCost': True,
     }
     t0 = time.time()
-    req = urllib.request.Request('https://api.runware.ai/v1', method='POST', data=json.dumps([task]).encode(),
-                                 headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'})
-    status, raw = http(req, timeout=200)
-    res, _ = json.JSONDecoder().raw_decode(raw.decode('utf-8', 'replace').strip())
-    if res.get('errors'):
-        raise RuntimeError(json.dumps(res['errors'], ensure_ascii=False)[:600])
+    res = runware_post([task], timeout=200)
     row = res['data'][0]
     for _ in range(3):
-        st, img = http(urllib.request.Request(row['imageURL']), timeout=120)
+        try:
+            st, img = http(urllib.request.Request(row['imageURL']), timeout=120)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+            st, img = 0, b''
         if st == 200 and img[:8] == b'\x89PNG\r\n\x1a\n':
             return img, row.get('cost'), round(time.time() - t0, 1)
         time.sleep(2)
@@ -1125,12 +1235,7 @@ def photo_wears_glasses(photo):
         'includeCost': True,
     }
     try:
-        req = urllib.request.Request('https://api.runware.ai/v1', method='POST', data=json.dumps([task]).encode(),
-                                     headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'})
-        _, raw = http(req, timeout=90)
-        res, _ = json.JSONDecoder().raw_decode(raw.decode('utf-8', 'replace').strip())
-        if res.get('errors'):
-            return False, None, 'error: ' + json.dumps(res['errors'], ensure_ascii=False)[:200]
+        res = runware_post([task], timeout=90)
         row = res['data'][0]
         text = (row.get('text') or '').strip()
         return text.upper().lstrip("\"'* ").startswith('YES'), row.get('cost'), text[:80]
@@ -1231,12 +1336,7 @@ def glasses_pass(source, photo_stem, model='bfl:flux@3.1-image'):
         'outputType': 'URL', 'outputFormat': 'PNG', 'includeCost': True,
     }
     t0 = time.time()
-    req = urllib.request.Request('https://api.runware.ai/v1', method='POST', data=json.dumps([task]).encode(),
-                                 headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'})
-    status, raw = http(req, timeout=200)
-    res, _ = json.JSONDecoder().raw_decode(raw.decode('utf-8', 'replace').strip())
-    if res.get('errors'):
-        raise RuntimeError(json.dumps(res['errors'], ensure_ascii=False)[:600])
+    res = runware_post([task], timeout=200)
     row = res['data'][0]
     _, img_bytes = http(urllib.request.Request(row['imageURL']), timeout=120)
     secs = round(time.time() - t0, 1)
