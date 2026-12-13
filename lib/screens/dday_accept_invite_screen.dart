@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:quotation/data/auth_controller.dart';
 import 'package:quotation/data/dday_cloud_sync.dart';
 import 'package:quotation/data/dday_controller.dart';
 import 'package:quotation/data/dday_friend_models.dart';
 import 'package:quotation/data/dday_invite_repository.dart';
 import 'package:quotation/data/home_widget_sync.dart';
+import 'package:quotation/data/invite_deep_link.dart';
 import 'package:quotation/l10n/app_strings.dart';
 import 'package:quotation/l10n/locale_controller.dart';
 import 'package:quotation/screens/together_room_screen.dart';
@@ -43,6 +45,22 @@ class _DdayAcceptInviteScreenState extends State<DdayAcceptInviteScreen> {
   void dispose() {
     _codeCtrl.dispose();
     super.dispose();
+  }
+
+  /// Fills the code from what was copied (the invite page copies
+  /// "디어달링 초대 코드 ABC123"; a link or the bare code works too).
+  Future<void> _pasteCode() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (!mounted) return;
+    final code = InviteDeepLink.codeFromText(text);
+    if (code == null) {
+      setState(() => _message = AppStrings.current.inviteCodePasteNone);
+      return;
+    }
+    setState(() {
+      _codeCtrl.text = code;
+      _message = null;
+    });
   }
 
   Future<void> _accept() async {
@@ -161,6 +179,15 @@ class _DdayAcceptInviteScreenState extends State<DdayAcceptInviteScreen> {
             decoration: InputDecoration(
               labelText: t.ddayInviteCodeLabel,
               counterText: '',
+              // Reads the clipboard only on this tap, so iOS asks then and
+              // not when the app opens.
+              suffixIcon: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: TextButton(
+                  onPressed: _busy ? null : _pasteCode,
+                  child: Text(t.inviteCodePaste),
+                ),
+              ),
               filled: true,
               fillColor: Colors.white,
               border: OutlineInputBorder(

@@ -36,11 +36,14 @@ class InviteDeepLink {
   );
 
   /// An invite link that sent someone to the store: Android gets the code
-  /// back from Play ("invite_code=ABC123"), iPhone from the clipboard the
-  /// invite page filled ("Dearly 초대 코드 ABC123"). Checked once, and only
-  /// on a fresh install, so updates never read anyone's clipboard.
+  /// back from Play ("invite_code=ABC123"). Checked once, on a fresh install.
+  ///
+  /// iPhone no longer reads the clipboard here: iOS announces every read
+  /// ("디어달링 pasted…", or an Allow Paste prompt), which showed up on the
+  /// very first launch for everyone. The join screen's paste button reads it
+  /// instead, only when the person taps it.
   static Future<void> _checkInstallInvite() async {
-    if (kIsWeb) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool(_installCheckedKey) == true) return;
@@ -48,23 +51,11 @@ class InviteDeepLink {
       if (characterController.hasPicked || ddayController.items.isNotEmpty) {
         return;
       }
-      String? code;
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        final referrer =
-            await _pinChannel.invokeMethod<String>('installReferrer') ?? '';
-        code = RegExp(
-          r'invite_code=([A-Za-z0-9]{6})',
-        ).firstMatch(Uri.decodeComponent(referrer))?.group(1);
-      } else if (defaultTargetPlatform == TargetPlatform.iOS) {
-        // hasStrings does not show iOS's paste prompt; getData does.
-        if (!await Clipboard.hasStrings()) return;
-        final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-        // The page's old wording ("Dearly") and the app's new name both
-        // count, so the page can switch whenever the store has this build.
-        code = RegExp(
-          r'(?:Dearly|디어달링) 초대 코드 ([A-Za-z0-9]{6})',
-        ).firstMatch(text ?? '')?.group(1);
-      }
+      final referrer =
+          await _pinChannel.invokeMethod<String>('installReferrer') ?? '';
+      final code = RegExp(
+        r'invite_code=([A-Za-z0-9]{6})',
+      ).firstMatch(Uri.decodeComponent(referrer))?.group(1);
       if (code == null) return;
       await handle(Uri.parse('dearly://invite/${code.toUpperCase()}'));
     } catch (e) {
@@ -93,6 +84,22 @@ class InviteDeepLink {
         ),
       ),
     );
+  }
+
+  /// The invite code in text someone pasted: the invite page's
+  /// "디어달링 초대 코드 ABC123" (or the older "Dearly" wording), a link, or the
+  /// bare 6-letter code.
+  static String? codeFromText(String? text) {
+    final raw = (text ?? '').trim();
+    if (raw.isEmpty) return null;
+    final labeled = RegExp(
+      r'(?:Dearly|디어달링) 초대 코드 ([A-Za-z0-9]{6})',
+    ).firstMatch(raw)?.group(1);
+    if (labeled != null) return labeled.toUpperCase();
+    final link = RegExp(r'invite/([A-Za-z0-9]{6})').firstMatch(raw)?.group(1);
+    if (link != null) return link.toUpperCase();
+    final bare = RegExp(r'^[A-Za-z0-9]{6}$').firstMatch(raw)?.group(0);
+    return bare?.toUpperCase();
   }
 
   static String? extractCode(Uri uri) {

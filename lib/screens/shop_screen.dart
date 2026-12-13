@@ -562,7 +562,9 @@ class _ShopScreenState extends State<ShopScreen> {
       selected: selected == character.id,
       locked: !usable,
       seedCost: seedLocked ? SunflowerSeedsController.costPerCharacter : null,
-      premiumHint: seedLocked && character.pack == null,
+      // No "구독하면 전부 열려요" caption on tiles: the seed price says enough,
+      // and the subscription line sits in the unlock sheet.
+      premiumHint: false,
       ad: characterController.canUnlockWithAd(character),
       favorite: characterController.isFavorite(character),
       accent: accent,
@@ -1251,12 +1253,15 @@ class _ShopScreenState extends State<ShopScreen> {
                         _group = CharacterGroup.male;
                       }),
                     ),
-                    _GroupTab(
-                      label: t.shopGroupMine,
-                      selected: _group == CharacterGroup.mine,
-                      accent: palette.accent,
-                      onTap: () => setState(() => _group = CharacterGroup.mine),
-                    ),
+                    // 내 햄찌 (photo → character) is off for this release: the
+                    // tab is the only way in. Characters already made (mine
+                    // or friends') still draw everywhere else.
+                    // _GroupTab(
+                    //   label: t.shopGroupMine,
+                    //   selected: _group == CharacterGroup.mine,
+                    //   accent: palette.accent,
+                    //   onTap: () => setState(() => _group = CharacterGroup.mine),
+                    // ),
                     _GroupTab(
                       label: t.shopGroupSpecial,
                       selected: _group == CharacterGroup.special,

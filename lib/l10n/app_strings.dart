@@ -970,6 +970,12 @@ class AppStrings {
     'Subscribe to open every standard character ›',
     '登録すると基本キャラクターがすべて使えます ›',
   );
+  String get inviteCodePaste => _t('붙여넣기', 'Paste', '貼り付け');
+  String get inviteCodePasteNone => _t(
+    '복사한 내용에 초대 코드가 없어요',
+    'No invite code in what you copied',
+    'コピーした内容に招待コードがありません',
+  );
   /// Corner mark on a locked tile a free video can open.
   String get shopAdBadge => _t('영상', 'Video', '動画');
   String get shopTilePremiumHint =>

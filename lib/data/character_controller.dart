@@ -403,8 +403,15 @@ class AppCharacter {
   /// Duplicates taken out of the pickers. They stay in [shop] so a saved pick
   /// (mine or a friend's, on any app version) still draws the same art.
   /// m8 repeats m7/m9; m16 repeats m13; c22 was taken out of the kitty pack
-  /// (hidden so it does not fall into the female tab).
-  static const Set<String> hiddenFromPickers = {'m8', 'm16', 'c22'};
+  /// (hidden so it does not fall into the female tab). m46 (floral pants)
+  /// and c66 (sauna outfit) were taken out of the shop.
+  static const Set<String> hiddenFromPickers = {
+    'm8',
+    'm16',
+    'c22',
+    'm46',
+    'c66',
+  };
 
   static List<AppCharacter> inGroup(CharacterGroup group) {
     return [
