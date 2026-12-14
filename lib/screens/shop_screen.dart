@@ -1816,7 +1816,9 @@ class _ShopTile extends StatelessWidget {
                   ),
                 ),
               ),
-              if (locked && seedCost == null && !ad)
+              // Premium-only: a lock in the middle. A free video opens it:
+              // the round play button in the middle, as before.
+              if (locked && (ad || seedCost == null))
                 DecoratedBox(
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.72),
@@ -1824,12 +1826,16 @@ class _ShopTile extends StatelessWidget {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(6),
-                    child: AppPixelIcon(AppGlyph.lock, color: accent, size: 18),
+                    child: AppPixelIcon(
+                      ad ? AppGlyph.play : AppGlyph.lock,
+                      color: accent,
+                      size: 18,
+                    ),
                   ),
                 ),
               // Seed price (bottom-left) and paw (top-right) mirror each
               // other: both small and _cornerInset from their corner.
-              if (locked && seedCost != null)
+              if (locked && seedCost != null && !ad)
                 Positioned(
                   left: _cornerInset,
                   right: _cornerInset,
@@ -1887,35 +1893,6 @@ class _ShopTile extends StatelessWidget {
                         ),
                       ],
                     ],
-                  ),
-                ),
-              // A free video opens it: same corner and size as the seed price.
-              if (locked && ad)
-                Positioned(
-                  left: _cornerInset,
-                  bottom: _cornerInset,
-                  child: Container(
-                    height: _cornerSize,
-                    padding: const EdgeInsets.only(left: 1, right: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.play_arrow_rounded, size: 13, color: accent),
-                        Text(
-                          AppStrings.current.shopAdBadge,
-                          style: AppTheme.body.copyWith(
-                            fontSize: 10,
-                            height: 1,
-                            fontWeight: FontWeight.w900,
-                            color: accent,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               if (onEdit != null)
