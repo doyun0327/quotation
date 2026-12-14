@@ -13,6 +13,7 @@ import 'package:quotation/data/auth_controller.dart';
 import 'package:quotation/data/membership_controller.dart';
 import 'package:quotation/data/my_character_controller.dart';
 import 'package:quotation/data/sunflower_seeds_controller.dart';
+import 'package:quotation/screens/my_character_edit_screen.dart';
 import 'package:quotation/screens/person_crop_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:quotation/l10n/app_strings.dart';
@@ -552,7 +553,24 @@ class _ShopScreenState extends State<ShopScreen> {
     });
   }
 
-  Widget _tile(AppCharacter character, String selected, Color accent) {
+  /// Opens the pixel editor for one of the user's photo characters.
+  Future<void> _editMine(AppCharacter character) async {
+    final path = myCharacterController.pathFor(character.id);
+    if (path == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) =>
+            MyCharacterEditScreen(characterId: character.id, path: path),
+      ),
+    );
+  }
+
+  Widget _tile(
+    AppCharacter character,
+    String selected,
+    Color accent, {
+    VoidCallback? onEdit,
+  }) {
     final usable = characterController.isUsable(character);
     // The corner says how to open it before a tap: a free video while
     // those last, then seeds (special packs always take seeds).
@@ -570,6 +588,7 @@ class _ShopScreenState extends State<ShopScreen> {
       accent: accent,
       onTap: _busy ? null : () => _onTile(character),
       onFavorite: _busy ? null : () => _toggleFavorite(character),
+      onEdit: _busy ? null : onEdit,
     );
   }
 
@@ -876,7 +895,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 if (mc.pathFor(c.id) == null)
                   _LoadingTile(accent: accent)
                 else
-                  _tile(c, selected, accent),
+                  _tile(c, selected, accent, onEdit: () => _editMine(c)),
             ],
           ),
       ],
@@ -1253,15 +1272,13 @@ class _ShopScreenState extends State<ShopScreen> {
                         _group = CharacterGroup.male;
                       }),
                     ),
-                    // 내 햄찌 (photo → character) is off for this release: the
-                    // tab is the only way in. Characters already made (mine
-                    // or friends') still draw everywhere else.
-                    // _GroupTab(
-                    //   label: t.shopGroupMine,
-                    //   selected: _group == CharacterGroup.mine,
-                    //   accent: palette.accent,
-                    //   onTap: () => setState(() => _group = CharacterGroup.mine),
-                    // ),
+                    _GroupTab(
+                      label: t.shopGroupMine,
+                      selected: _group == CharacterGroup.mine,
+                      accent: palette.accent,
+                      onTap: () =>
+                          setState(() => _group = CharacterGroup.mine),
+                    ),
                     _GroupTab(
                       label: t.shopGroupSpecial,
                       selected: _group == CharacterGroup.special,
@@ -1713,7 +1730,12 @@ class _ShopTile extends StatelessWidget {
     required this.onFavorite,
     this.seedCost,
     this.premiumHint = false,
+    this.onEdit,
   });
+
+  /// Own photo characters: a pencil in the bottom-left corner (where other
+  /// tiles show the seed price, same size) opens the editor.
+  final VoidCallback? onEdit;
 
   final AppCharacter character;
   final bool selected;
@@ -1893,6 +1915,27 @@ class _ShopTile extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              if (onEdit != null)
+                Positioned(
+                  left: _cornerInset - _pawTapPad,
+                  bottom: _cornerInset - _pawTapPad,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onEdit,
+                    child: Padding(
+                      padding: const EdgeInsets.all(_pawTapPad),
+                      child: Container(
+                        height: _cornerSize,
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(Icons.edit_rounded, size: 11, color: accent),
+                      ),
                     ),
                   ),
                 ),

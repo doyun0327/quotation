@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Rect;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:path_provider/path_provider.dart';
 import 'package:quotation/data/cloud_consent.dart';
 import 'package:quotation/data/membership_controller.dart';
@@ -57,7 +60,7 @@ class MyCharacterJob {
 /// folder; until then [pathFor] is null and callers draw the default.
 class MyCharacterController extends ChangeNotifier {
   static const prefix = 'my_';
-  static const seedCost = 6;
+  static const seedCost = 10;
 
   /// TESTING ONLY: true skips the payment step (the server's FREE_TEST
   /// in functions_ai/main.py charges nothing). Set both back to false
@@ -67,6 +70,14 @@ class MyCharacterController extends ChangeNotifier {
   final _db = FirebaseFirestore.instance;
   Directory? _dir;
   final Map<String, String> _paths = {};
+
+  /// The url each downloaded file came from (`{id}.url` next to the PNG).
+  /// A different url means the owner edited the picture: download again.
+  final Map<String, String> _urls = {};
+
+  /// Files on this phone whose url was checked against the server this run
+  /// (friends' characters: their owner may have edited them).
+  final Set<String> _checked = {};
   final Set<String> _loading = {};
   List<MyCharacter> _mine = const [];
   List<MyCharacterJob> _jobs = const [];
@@ -102,6 +113,10 @@ class MyCharacterController extends ChangeNotifier {
       final name = f.uri.pathSegments.last;
       if (name.endsWith('.png')) {
         _paths[name.substring(0, name.length - 4)] = f.path;
+      } else if (name.endsWith('.url')) {
+        try {
+          _urls[name.substring(0, name.length - 4)] = f.readAsStringSync();
+        } catch (_) {}
       }
     }
     _authSub = FirebaseAuth.instance.authStateChanges().listen(
@@ -231,7 +246,11 @@ class MyCharacterController extends ChangeNotifier {
   /// An unknown id (a friend's character) starts the download.
   String? pathFor(String id) {
     final path = _paths[id];
-    if (path != null) return path;
+    if (path != null) {
+      // Someone else's character: once a run, see if its owner edited it.
+      if (!owns(id) && _checked.add(id)) unawaited(_resolve(id));
+      return path;
+    }
     unawaited(_resolve(id));
     return null;
   }
@@ -253,19 +272,47 @@ class MyCharacterController extends ChangeNotifier {
   }
 
   Future<void> _download(String id, String url) async {
-    if (_paths.containsKey(id) || _dir == null || url.isEmpty) return;
+    if (_dir == null || url.isEmpty) return;
+    // Already here from this url. A file from before urls were kept is
+    // fetched once more, since its owner may have edited it meanwhile.
+    if (_paths.containsKey(id) && _urls[id] == url) return;
     try {
       final client = HttpClient();
       final res = await (await client.getUrl(Uri.parse(url))).close();
       if (res.statusCode != 200) return;
       final bytes = await consolidateHttpClientResponseBytes(res);
       final file = File('${_dir!.path}/$id.png');
+      final replaced = _paths.containsKey(id);
       await file.writeAsBytes(bytes, flush: true);
+      await File('${_dir!.path}/$id.url').writeAsString(url, flush: true);
       _paths[id] = file.path;
+      _urls[id] = url;
+      // Same file name, new picture: drop what Flutter decoded from it.
+      if (replaced) {
+        try {
+          PaintingBinding.instance.imageCache
+            ..clear()
+            ..clearLiveImages();
+        } catch (_) {}
+      }
       notifyListeners();
     } catch (e) {
       debugPrint('download $id: $e');
     }
+  }
+
+  /// Saves the owner's hand edit ([gridPng]: the 160x160 picture). The
+  /// server keeps the face, ears and height as they were, stores it and
+  /// returns the new url; friends' phones pick it up from there.
+  Future<void> saveEdit(String id, Uint8List gridPng) async {
+    final res = await FirebaseFunctions.instanceFor(region: 'us-central1')
+        .httpsCallable('edit_my_character')
+        .call<Map<String, dynamic>>({
+          'characterId': id,
+          'png': base64Encode(gridPng),
+        });
+    final url = res.data['url'] as String?;
+    if (url != null) await _download(id, url);
   }
 
   /// Files a generation. [photo] is the picked (already compressed) image,

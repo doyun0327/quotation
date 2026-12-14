@@ -58,6 +58,7 @@ flutter:
     - assets/images/character/woman/
     - assets/images/character/christmas/
     - assets/images/character/shareEvent/
+    - assets/images/my_character/
     - assets/images/like/
     - assets/images/shop/
     - assets/images/widgetbackground/

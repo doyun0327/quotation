@@ -32,7 +32,7 @@ enum SunflowerSeedPack {
   }
 }
 
-/// Sunflower seeds: open characters (2 each) and photo hamsters (6).
+/// Sunflower seeds: open characters (2 each) and photo hamsters (10).
 ///
 /// With an account (signed in, cloud consent given) the server keeps the
 /// balance in `seedWallets/{uid}`, which this app can read but not write.

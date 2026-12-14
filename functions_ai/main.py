@@ -2,12 +2,13 @@
 
 The app files `myCharacterJobs/{jobId}` with the cropped photo (the person
 only) and how it pays: `monthly` (subscribers, once a month) or `seeds`
-(6 sunflower seeds). This function charges, runs the tested pipeline from
+(10 sunflower seeds). This function charges, runs the tested pipeline from
 tool/outfit_lab (lab_core.py is a copy of it), stores the finished 640x640
 PNG, lists it in `myCharacters/{characterId}` and pushes the result. The
 photo is deleted from the job either way and is never written anywhere else.
 Payment is checked before drawing but taken only after the finished\npicture is stored, so a failed generation costs the user nothing.
 """
+import base64
 import io
 import os
 import secrets
@@ -21,7 +22,7 @@ from firebase_admin import firestore, initialize_app, messaging, storage
 from firebase_admin import functions as admin_functions
 from firebase_functions import firestore_fn, https_fn, options, tasks_fn
 from firebase_functions.params import SecretParam
-from PIL import Image
+from PIL import Image, ImageOps
 
 os.environ.setdefault('OUTFIT_WORK', os.path.join(os.path.dirname(__file__), 'assets'))
 import lab_core as lab  # noqa: E402  (needs OUTFIT_WORK first)
@@ -33,7 +34,7 @@ initialize_app(options={'storageBucket': BUCKET})
 RUNWARE_API_KEY = SecretParam('RUNWARE_API_KEY')
 REVENUECAT_SECRET_KEY = SecretParam('REVENUECAT_SECRET_KEY')
 
-SEED_COST = 6
+SEED_COST = 10
 MONTHLY_FREE = 1
 # TESTING ONLY: True makes every generation free (nothing is charged or
 # refunded). Set back to False and redeploy before the feature ships;
@@ -229,6 +230,10 @@ def _cropped(photo, crop):
     """The person box the user drew (0..1 of the photo); whole photo if
     missing or tiny."""
     img = Image.open(io.BytesIO(photo))
+    # Phone photos are often stored sideways with an EXIF "rotate" tag. The
+    # app shows them upright and the box is drawn on that, so turn the pixels
+    # upright first; otherwise the box lands on the wrong part, sideways.
+    img = ImageOps.exif_transpose(img)
     img = img.convert('RGB')
     try:
         x, y, w, h = (float(crop[k]) for k in ('x', 'y', 'w', 'h'))
@@ -418,3 +423,69 @@ def seeds_buy_character(req: https_fn.CallableRequest) -> dict:
         code = (https_fn.FunctionsErrorCode.FAILED_PRECONDITION if e.code == 'insufficient'
                 else https_fn.FunctionsErrorCode.INVALID_ARGUMENT)
         raise https_fn.HttpsError(code, e.code)
+
+
+# ------------------------------------------------------------- hand edits
+def _to_grid(img):
+    """640x640 (or 160x160) picture -> the 160-cell grid, one pixel per cell
+    (the centre of each 4x4 block), alpha either fully on or off."""
+    img = img.convert('RGBA')
+    if img.size != (lab.GRID, lab.GRID):
+        img = img.resize((lab.GRID, lab.GRID), Image.NEAREST)
+    px = img.load()
+    for y in range(lab.GRID):
+        for x in range(lab.GRID):
+            c = px[x, y]
+            px[x, y] = c[:3] + (255,) if c[3] >= 128 else (0, 0, 0, 0)
+    return img
+
+
+def apply_edit_locks(current, edited, keep):
+    """The edit, except what may not change: the face and ears (the locked
+    cells keep the current picture, glasses included) and the height (no
+    cell above the current top row or below the current bottom row)."""
+    out = edited.copy()
+    op, cp, kp = out.load(), current.load(), keep.load()
+    box = current.getchannel('A').getbbox()
+    top, bottom = (box[1], box[3]) if box else (0, lab.GRID)
+    for y in range(lab.GRID):
+        for x in range(lab.GRID):
+            if kp[x, y]:
+                op[x, y] = cp[x, y]
+            elif y < top or y >= bottom:
+                op[x, y] = (0, 0, 0, 0)
+    return out
+
+
+@https_fn.on_call(max_instances=20, memory=options.MemoryOption.MB_512)
+def edit_my_character(req: https_fn.CallableRequest) -> dict:
+    """Saves the owner's hand edit of one of their photo characters
+    ({characterId, png: base64 of the 160x160 grid}). Returns the new url;
+    every phone sees the url change and downloads the new picture."""
+    uid = _caller(req)
+    data = req.data or {}
+    character_id = data.get('characterId')
+    if not isinstance(character_id, str) or not character_id.startswith('my_'):
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, 'character')
+    raw = data.get('png')
+    if not isinstance(raw, str) or len(raw) > 400_000:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, 'png')
+    db = firestore.client()
+    ref = db.collection('myCharacters').document(character_id)
+    doc = ref.get()
+    if not doc.exists or (doc.to_dict() or {}).get('uid') != uid:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.PERMISSION_DENIED, 'not yours')
+    try:
+        edited = _to_grid(Image.open(io.BytesIO(base64.b64decode(raw))))
+        blob = storage.bucket().blob(f'myCharacters/{uid}/{character_id}.png')
+        current = _to_grid(Image.open(io.BytesIO(blob.download_as_bytes())))
+    except Exception as e:  # noqa: BLE001
+        print(f'edit_my_character {uid} {character_id}: {e}')
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, 'png')
+    keep = Image.open(os.path.join(os.environ['OUTFIT_WORK'], 'keep_grid.png')).convert('L')
+    final = apply_edit_locks(current, edited, keep)
+    buf = io.BytesIO()
+    lab.grid_to_640(final).save(buf, format='PNG', optimize=True)
+    url = _upload(uid, character_id, buf.getvalue())
+    ref.update({'url': url, 'editedAt': firestore.SERVER_TIMESTAMP})
+    return {'url': url}

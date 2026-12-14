@@ -1128,8 +1128,92 @@ def fix_forehead(grid, base, keep):
                 gp[x, y] = flat
 
 
+def remove_ghost_ears(grid, base, keep):
+    """Our ears are pasted back exactly (head_mask), but the model draws its
+    own pair too, a little bigger, higher or in another colour (even hair
+    colour). Whatever it drew around our ears stayed as a second pair.
+    1. Beside and above each ear, on its outer side, nothing but our ear may
+       stand where the base art is empty: clear it, whatever its colour (a
+       bun on top of the head, between the ears, is not touched).
+    2. Inside the base silhouette, cells in the ear's colours are the model's
+       ear over the head: they become hair. Light hair like the ears is left
+       alone there, since it cannot be told apart."""
+    gp, bp, kp = grid.load(), base.load(), keep.load()
+    cleared = 0
+    for i, (x0, y0, x1, y1) in enumerate(EAR_BOXES):
+        xs = range(max(0, x0 - 12), x1 + 1) if i == 0 else range(x0, min(GRID, x1 + 13))
+        for y in range(max(0, y0 - 12), y1 + 4):
+            for x in xs:
+                if not kp[x, y] and not bp[x, y][3] and gp[x, y][3]:
+                    gp[x, y] = (0, 0, 0, 0)
+                    cleared += 1
+    pal = {bp[c][:3] for c in ear_cells(base) if _lum(bp[c]) >= 95}
+
+    def earlike(c):
+        return c[3] and any(abs(c[0] - p[0]) + abs(c[1] - p[1]) + abs(c[2] - p[2]) <= 60
+                            for p in pal)
+
+    hair = [gp[x, y] for y in range(52, 67) for x in range(30, 130)
+            if gp[x, y][3] and not kp[x, y]]
+    if hair and sum(1 for c in hair if earlike(c)) > 0.4 * len(hair):
+        return cleared
+    zone = set()
+    for (x0, y0, x1, y1) in EAR_BOXES:
+        for y in range(max(0, y0 - 12), y1 + 3):
+            for x in range(max(0, x0 - 12), min(GRID, x1 + 13)):
+                zone.add((x, y))
+    gone = [p for p in zone if not kp[p] and bp[p][3] and earlike(gp[p])]
+    top = [gp[x, y][:3] for y in range(30, 52) for x in range(64, 96)
+           if gp[x, y][3] and not kp[x, y] and _lum(gp[x, y]) < 95]
+    if gone and top:
+        fill = tuple(int(statistics.median(c[i] for c in top)) for i in range(3)) + (255,)
+        for p in gone:
+            gp[p] = fill
+    return cleared + len(gone)
+
+
+def clear_locked_floor(img, base):
+    """The fit model gets the floor under the feet locked as plain white. When
+    the rest of its background is another colour (magenta), that white strip
+    is not "the background" and stayed as an opaque block down to the image
+    edge: the figure then measured 21 rows taller than the base and the job
+    failed. White below the base's floor line is never the character."""
+    floor = base.getchannel('A').getbbox()[3]
+    w, h = img.size
+    y0 = int((PAD + CANVAS_CELL * (floor + 1)) * h / CANVAS)
+    px = img.load()
+    for y in range(max(0, y0), h):
+        for x in range(w):
+            c = px[x, y]
+            if c[3] and abs(c[0] - 255) + abs(c[1] - 255) + abs(c[2] - 255) <= 24:
+                px[x, y] = (0, 0, 0, 0)
+
+
+def drop_ground_line(grid, keep):
+    """A floor line or shadow some models draw under the shoes. In the
+    bottom rows every cell of a foot stands on something right above it
+    (shop art: 6 exceptions in 11,000 cells); a line runs on past the shoes
+    and under the gap between the legs with nothing above. Those cells go,
+    row by row from the top, so a thick line goes too."""
+    gp, kp = grid.load(), keep.load()
+    box = grid.getchannel('A').getbbox()
+    if not box:
+        return 0
+    bottom = box[3] - 1
+    cleared = 0
+    for y in range(max(1, bottom - 2), bottom + 1):
+        for x in range(GRID):
+            if not gp[x, y][3] or kp[x, y]:
+                continue
+            if not any(0 <= x + d < GRID and gp[x + d, y - 1][3] for d in (-1, 0, 1)):
+                gp[x, y] = (0, 0, 0, 0)
+                cleared += 1
+    return cleared
+
+
 def post_one(raw_path, base, keep, outline, face_props=False):
     img = remove_background(Image.open(raw_path))
+    clear_locked_floor(img, base)
     (s, dx, dy), err = align(img, base, keep)
     grid = snap(img, s, dx, dy)
     base_bottom = base.getchannel('A').getbbox()[3]
@@ -1149,10 +1233,12 @@ def post_one(raw_path, base, keep, outline, face_props=False):
             if (x, y) in frame and not (bp[x, y][3] and _lum(bp[x, y]) < 90):
                 continue                              # glasses frame over the face
             gp[x, y] = bp[x, y]
+    remove_ghost_ears(grid, base, keep)
     fix_forehead(grid, base, keep)
     clean(grid, keep, outline)
     fill_hair_pockets(grid, keep)
     drop_floaters(grid)
+    drop_ground_line(grid, keep)
     thin_outline(grid, keep)
     fix_face_fringe(grid, base, keep)
     # Rows the figure grew below the base's feet (should be 0).
@@ -1374,6 +1460,20 @@ def photo_wears_glasses(photo):
         return False, None, f'error: {e}'[:200]
 
 
+# How far below the base's feet the fit may reach and still be trimmed
+# (cells of 160). More than this is drawn again instead: the feet moved.
+FIT_TRIM_ROWS = 6
+
+
+def trim_below_floor(grid, base):
+    """Clear every cell under the base's lowest row."""
+    floor = base.getchannel('A').getbbox()[3]
+    gp = grid.load()
+    for y in range(floor, GRID):
+        for x in range(GRID):
+            gp[x, y] = (0, 0, 0, 0)
+
+
 def generate(photo):
     """Photo (PIL image, already cropped to the person) -> the finished
     character as a 640x640 RGBA image, plus a log of costs. Stages:
@@ -1401,11 +1501,25 @@ def generate(photo):
     images = [(WORK / 'base_canvas_white.png').read_bytes(),
               png_bytes(on_white(grid_to_canvas(fit_design_height(design)))),
               png_bytes(photo)]
-    raw2, cost2, _ = runware_edit(FLUX, FIT_PROMPT, images, (WORK / 'mask_flux.png').read_bytes())
-    log_['costs']['fit'] = cost2
-    grid, meta = post_one(io.BytesIO(raw2), base, keep, outline)
-    if meta.get('taller_rows', 0) > 2:
-        raise RuntimeError(f'fit changed the height ({meta})')
+    grid = None
+    for attempt in range(2):
+        raw2, cost2, _ = runware_edit(FLUX, FIT_PROMPT, images, (WORK / 'mask_flux.png').read_bytes())
+        log_['costs']['fit' if attempt == 0 else 'fit_retry'] = cost2
+        grid, meta = post_one(io.BytesIO(raw2), base, keep, outline)
+        taller = meta.get('taller_rows', 0)
+        if taller <= 2:
+            break
+        if taller <= FIT_TRIM_ROWS:
+            # A little hem, shoe or shadow below the feet: cut it off at the
+            # base's floor line (the feet themselves sit above it).
+            trim_below_floor(grid, base)
+            log_['trimmed_rows'] = taller
+            break
+        # Much lower than the base: the feet may have moved, so cutting would
+        # cost them. Draw it once more; the second miss fails the job.
+        log_['fit_retried'] = taller
+        if attempt == 1:
+            raise RuntimeError(f'fit changed the height ({meta})')
 
     if wears_glasses:
         grid, cost3 = glasses_on_grid(grid, photo)

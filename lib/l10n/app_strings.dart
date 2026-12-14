@@ -782,17 +782,43 @@ class AppStrings {
   String get myCharacterMonthlyLeft =>
       _t('이번 달 무료 생성 1회가 남았어요', 'You have 1 free creation this month', '今月の無料作成が1回残っています');
   String get myCharacterSeedsOnly => _t(
-        '해씨 6개로 한 번 만들 수 있어요',
-        'One creation costs 6 sunflower seeds',
-        'ひまわりの種6個で1回作れます',
+        '해씨 10개로 한 번 만들 수 있어요',
+        'One creation costs 10 sunflower seeds',
+        'ひまわりの種10個で1回作れます',
       );
   String get myCharacterMonthlyUsed => _t(
-        '이번 달 무료 생성은 사용했어요 · 해씨 6개로 더 만들 수 있어요',
-        'Free creation used this month · 6 seeds for another',
-        '今月の無料作成は使用済み · 種6個でもう1回作れます',
+        '이번 달 무료 생성은 사용했어요 · 해씨 10개로 더 만들 수 있어요',
+        'Free creation used this month · 10 seeds for another',
+        '今月の無料作成は使用済み · 種10個でもう1回作れます',
       );
   String get myCharacterMake => _t('사진으로 만들기', 'From a photo', '写真から作る');
   String get myCharacterRetry => _t('다시 만들기', 'Try again', 'もう一度作る');
+  String get myCharacterEditTitle =>
+      _t('내 햄찌 수정', 'Edit my hamster', 'ハムスターを編集');
+  String get myCharacterEditHint => _t(
+        '한 손가락으로 칠하고, 두 손가락으로 확대·이동해요. 얼굴, 귀와 키는 바꿀 수 없어요.',
+        'Paint with one finger; pinch or drag with two to zoom and move. The face, ears and height stay as they are.',
+        '1本指で塗って、2本指で拡大・移動します。顔、耳、身長は変えられません。',
+      );
+  String get myCharacterEditPen => _t('펜', 'Pen', 'ペン');
+  String get myCharacterEditEraser => _t('지우개', 'Eraser', '消しゴム');
+  String get myCharacterEditPicker => _t('색 고르기', 'Pick color', '色を取る');
+  String get myCharacterEditUndo => _t('되돌리기', 'Undo', '元に戻す');
+  String get myCharacterEditRedo => _t('다시하기', 'Redo', 'やり直す');
+  String get myCharacterEditReset => _t('처음으로', 'Start over', '最初から');
+  String get myCharacterEditSave => _t('저장', 'Save', '保存');
+  String get myCharacterEditLocked =>
+      _t('얼굴과 귀는 바꿀 수 없어요', 'The face and ears can\'t be changed', '顔と耳は変えられません');
+  String get myCharacterEditSaved => _t('저장했어요', 'Saved', '保存しました');
+  String get myCharacterEditFailed => _t(
+        '저장하지 못했어요. 다시 시도해 주세요.',
+        'Couldn\'t save. Please try again.',
+        '保存できませんでした。もう一度お試しください。',
+      );
+  String get myCharacterEditLeaveTitle =>
+      _t('수정한 내용을 버릴까요?', 'Discard your changes?', '編集内容を破棄しますか？');
+  String get myCharacterEditLeaveDiscard => _t('버리기', 'Discard', '破棄');
+  String get myCharacterEditLeaveStay => _t('계속 수정', 'Keep editing', '編集を続ける');
   String get myCharacterEmpty => _t(
         '사진 한 장이면 나만의 햄찌가 생겨요',
         'One photo is all it takes to make your own hamster',
@@ -825,14 +851,14 @@ class AppStrings {
         '今月の無料作成1回を使いますか？',
       );
   String myCharacterUseSeeds(int balance) => _t(
-        '해씨 6개를 사용해 내 햄찌를 만들까요? (보유 $balance개)',
-        'Use 6 sunflower seeds to make your hamster? (You have $balance)',
-        '種6個を使ってハムスターを作りますか？（所持 $balance個）',
+        '해씨 10개를 사용해 내 햄찌를 만들까요? (보유 $balance개)',
+        'Use 10 sunflower seeds to make your hamster? (You have $balance)',
+        '種10個を使ってハムスターを作りますか？（所持 $balance個）',
       );
   String get myCharacterNotEnoughSeeds => _t(
-        '해씨가 부족해요. 내 햄찌를 만들려면 해씨 6개가 필요해요.',
-        'Not enough seeds. You need 6 to make your hamster.',
-        '種が足りません。ハムスターを作るには種が6個必要です。',
+        '해씨가 부족해요. 내 햄찌를 만들려면 해씨 10개가 필요해요.',
+        'Not enough seeds. You need 10 to make your hamster.',
+        '種が足りません。ハムスターを作るには種が10個必要です。',
       );
   String get myCharacterConfirm => _t('만들기', 'Make', '作る');
   String get myCharacterSubscribeHint => _t(
