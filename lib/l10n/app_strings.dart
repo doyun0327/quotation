@@ -800,9 +800,11 @@ class AppStrings {
         'Paint with one finger; pinch or drag with two to zoom and move. The face, ears and height stay as they are.',
         '1本指で塗って、2本指で拡大・移動します。顔、耳、身長は変えられません。',
       );
-  String get myCharacterEditPen => _t('펜', 'Pen', 'ペン');
   String get myCharacterEditEraser => _t('지우개', 'Eraser', '消しゴム');
   String get myCharacterEditPicker => _t('색 고르기', 'Pick color', '色を取る');
+  String get myCharacterEditPalette => _t('팔레트', 'Palette', 'パレット');
+  String get myCharacterEditImageColors =>
+      _t('이 그림의 색', 'Colors in this picture', 'この絵の色');
   String get myCharacterEditUndo => _t('되돌리기', 'Undo', '元に戻す');
   String get myCharacterEditRedo => _t('다시하기', 'Redo', 'やり直す');
   String get myCharacterEditReset => _t('처음으로', 'Start over', '最初から');

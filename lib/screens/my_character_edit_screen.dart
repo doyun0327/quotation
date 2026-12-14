@@ -44,10 +44,57 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
   int _top = 0;
   int _bottom = grid; // exclusive
   ui.Image? _image;
-  List<Color> _palette = const [];
+
+  /// Colours taken from the picture, shown in the full palette sheet.
+  List<Color> _imageColors = const [];
 
   _Tool _tool = _Tool.pen;
-  Color _color = const Color(0xFF2C3340);
+  Color _color = const Color(0xFFE53935);
+
+  /// Fixed rainbow strip on the editor (red → violet).
+  static const _quickColors = <Color>[
+    Color(0xFFE53935), // 빨
+    Color(0xFFFB8C00), // 주
+    Color(0xFFFDD835), // 노
+    Color(0xFF43A047), // 초
+    Color(0xFF1E88E5), // 파
+    Color(0xFF3949AB), // 남
+    Color(0xFF8E24AA), // 보
+  ];
+
+  /// Extra colours for the pixel palette board (not in the quick strip).
+  static const _boardColors = <Color>[
+    Color(0xFF000000),
+    Color(0xFF2C3340),
+    Color(0xFF5C6570),
+    Color(0xFF9AA3AF),
+    Color(0xFFDCE4F0),
+    Color(0xFFFFFFFF),
+    Color(0xFF5D4037),
+    Color(0xFF8D6E63),
+    Color(0xFFBCAAA4),
+    Color(0xFFE0A890),
+    Color(0xFFF5C6A5),
+    Color(0xFFFFE0BD),
+    Color(0xFFC62828),
+    Color(0xFFEF6C00),
+    Color(0xFFF9A825),
+    Color(0xFF2E7D32),
+    Color(0xFF1565C0),
+    Color(0xFF283593),
+    Color(0xFF6A1B9A),
+    Color(0xFFAD1457),
+    Color(0xFFFFCDD2),
+    Color(0xFFFFE0B2),
+    Color(0xFFFFF9C4),
+    Color(0xFFC8E6C9),
+    Color(0xFFBBDEFB),
+    Color(0xFFC5CAE9),
+    Color(0xFFE1BEE7),
+    Color(0xFFF8BBD0),
+    Color(0xFF80CBC4),
+    Color(0xFFFFAB91),
+  ];
 
   final List<Uint8List> _undo = [];
   final List<Uint8List> _redo = [];
@@ -164,8 +211,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
       _keep = keep;
       _top = top == grid ? 0 : top;
       _bottom = bottom == 0 ? grid : bottom;
-      _palette = common;
-      if (common.isNotEmpty) _color = common.first;
+      _imageColors = common;
       _figure = right > left
           ? Rect.fromLTRB(
               left.toDouble(),
@@ -625,7 +671,6 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          tool(_Tool.pen, Icons.edit_rounded, t.myCharacterEditPen),
           tool(
             _Tool.eraser,
             Icons.cleaning_services_rounded,
@@ -655,36 +700,191 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     );
   }
 
+  void _pickColor(Color c) {
+    setState(() {
+      _color = c;
+      _tool = _Tool.pen;
+    });
+  }
+
+  Future<void> _openPaletteBoard(Color accent) async {
+    final picked = await showModalBottomSheet<Color>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: const Color(0xFFF3F7FD),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
+      ),
+      builder: (context) {
+        final t = AppStrings.current;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            16 + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                t.myCharacterEditPalette,
+                style: AppTheme.body.copyWith(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _PixelColorGrid(
+                colors: _boardColors,
+                selected: _color,
+                accent: accent,
+                onPick: (c) => Navigator.pop(context, c),
+              ),
+              if (_imageColors.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  t.myCharacterEditImageColors,
+                  style: AppTheme.body.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _PixelColorGrid(
+                  colors: _imageColors,
+                  selected: _color,
+                  accent: accent,
+                  onPick: (c) => Navigator.pop(context, c),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+    if (picked != null && mounted) _pickColor(picked);
+  }
+
   Widget _paletteRow(Color accent) {
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: _palette.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final c = _palette[i];
-          final on = c.toARGB32() == _color.toARGB32() && _tool != _Tool.eraser;
-          return GestureDetector(
-            onTap: () => setState(() {
-              _color = c;
-              if (_tool != _Tool.pen) _tool = _Tool.pen;
-            }),
-            child: Container(
-              width: 40,
-              decoration: BoxDecoration(
+    final t = AppStrings.current;
+    final selected = _tool != _Tool.eraser;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          for (final c in _quickColors) ...[
+            Expanded(
+              child: _PixelSwatch(
                 color: c,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: on ? accent : const Color(0xFFDCE4F0),
-                  width: on ? 3 : 1,
+                selected: selected && c.toARGB32() == _color.toARGB32(),
+                accent: accent,
+                onTap: () => _pickColor(c),
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
+          Expanded(
+            child: Material(
+              color: Colors.white,
+              child: InkWell(
+                onTap: () => _openPaletteBoard(accent),
+                child: Container(
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: accent, width: 2),
+                  ),
+                  child: Text(
+                    t.myCharacterEditPalette,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.body.copyWith(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      color: accent,
+                    ),
+                  ),
                 ),
               ),
             ),
-          );
-        },
+          ),
+        ],
       ),
+    );
+  }
+}
+
+class _PixelSwatch extends StatelessWidget {
+  const _PixelSwatch({
+    required this.color,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final Color color;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 36,
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: selected ? accent : const Color(0xFF2C3340),
+              width: selected ? 3 : 1,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PixelColorGrid extends StatelessWidget {
+  const _PixelColorGrid({
+    required this.colors,
+    required this.selected,
+    required this.accent,
+    required this.onPick,
+  });
+
+  final List<Color> colors;
+  final Color selected;
+  final Color accent;
+  final ValueChanged<Color> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: colors.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 6,
+        mainAxisSpacing: 4,
+        crossAxisSpacing: 4,
+        childAspectRatio: 1,
+      ),
+      itemBuilder: (context, i) {
+        final c = colors[i];
+        return _PixelSwatch(
+          color: c,
+          selected: c.toARGB32() == selected.toARGB32(),
+          accent: accent,
+          onTap: () => onPick(c),
+        );
+      },
     );
   }
 }
