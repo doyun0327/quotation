@@ -1539,39 +1539,155 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
   }
 
   /// Actions for the selected bubble, fixed under the preview so they never
-  /// cover the card. Compact icon chips (reference-style), no busy labels.
+  /// cover the card. Taps on its gaps must not count as blank-space taps.
   Widget _bubbleToolsBar(TogetherBubble bubble) {
     final t = AppStrings.current;
-    final accent = context.palette.accent;
     const ink = Color(0xFF2C3340);
     const faded = Color(0xFFB8C2D3);
-    final chipBg = accent.withValues(alpha: 0.18);
+    final numberStyle = AppTheme.body.copyWith(
+      fontFamily: 'Galmuri',
+      fontSize: 12,
+      fontWeight: FontWeight.w800,
+      color: ink,
+    );
 
-    Widget chip({
-      required Widget child,
-      required VoidCallback? onTap,
-      Color? color,
-      String? tooltip,
-    }) {
-      final body = Material(
-        color: color ?? chipBg,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
+    Widget action(
+      IconData icon,
+      String label,
+      VoidCallback onTap,
+      Color color,
+    ) {
+      return Expanded(
+        child: Material(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          child: SizedBox(
-            width: 44,
-            height: _bubbleBarHeight,
-            child: Center(child: child),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              height: _bubbleBarHeight,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 20, color: color),
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: numberStyle.copyWith(fontSize: 11, color: color),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       );
-      if (tooltip == null) return body;
-      return Tooltip(message: tooltip, child: body);
     }
 
-    final canSmaller = bubble.scale > TogetherBubble.scaleMin;
-    final canLarger = bubble.scale < TogetherBubble.scaleMax;
+    // Small −/+ tap areas inside the size cell; the cell keeps the same
+    // width as the other actions.
+    Widget step(IconData icon, String tooltip, VoidCallback? onTap) {
+      return Expanded(
+        child: Tooltip(
+          message: tooltip,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              height: 26,
+              child: Icon(icon, size: 18, color: onTap == null ? faded : ink),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final sizeCell = Expanded(
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          height: _bubbleBarHeight,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(
+                children: [
+                  step(
+                    Icons.remove_rounded,
+                    t.ddayDecorateBubbleSmaller,
+                    bubble.scale <= TogetherBubble.scaleMin
+                        ? null
+                        : () => _stepBubbleScale(
+                            bubble.id,
+                            -TogetherBubble.scaleStep,
+                          ),
+                  ),
+                  step(
+                    Icons.add_rounded,
+                    t.ddayDecorateBubbleLarger,
+                    bubble.scale >= TogetherBubble.scaleMax
+                        ? null
+                        : () => _stepBubbleScale(
+                            bubble.id,
+                            TogetherBubble.scaleStep,
+                          ),
+                  ),
+                ],
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${bubble.scale}%',
+                  maxLines: 1,
+                  style: numberStyle.copyWith(fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final colorCell = Expanded(
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: () => _pickBubbleColor(bubble),
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: _bubbleBarHeight,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: bubble.textColorOn(_textColor),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: faded),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    t.ddayDecorateBubbleColor,
+                    maxLines: 1,
+                    style: numberStyle.copyWith(fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1579,107 +1695,33 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            // A sticker is a picture: no words, tail or text color.
             if (!bubble.isSticker) ...[
-              chip(
-                tooltip: t.ddayDecorateBubbleEdit,
-                onTap: () => _startBubbleEdit(bubble.id),
-                child: const Icon(Icons.edit_rounded, size: 20, color: ink),
+              action(
+                Icons.edit_rounded,
+                t.ddayDecorateBubbleEdit,
+                () => _startBubbleEdit(bubble.id),
+                ink,
               ),
-              const SizedBox(width: 8),
-              chip(
-                tooltip: t.ddayDecorateBubbleDirection,
-                onTap: () => _flipBubbleTail(bubble.id),
-                child: const Icon(
-                  Icons.swap_horiz_rounded,
-                  size: 22,
-                  color: ink,
-                ),
+              const SizedBox(width: 6),
+              action(
+                Icons.swap_horiz_rounded,
+                t.ddayDecorateBubbleDirection,
+                () => _flipBubbleTail(bubble.id),
+                ink,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
             ],
-            chip(
-              tooltip: t.ddayDecorateBubbleDelete,
-              onTap: () => _deleteBubble(bubble.id),
-              child: const Icon(
-                Icons.delete_outline_rounded,
-                size: 20,
-                color: Color(0xFFE53935),
-              ),
+            action(
+              Icons.delete_outline_rounded,
+              t.ddayDecorateBubbleDelete,
+              () => _deleteBubble(bubble.id),
+              const Color(0xFFE53935),
             ),
-            const SizedBox(width: 8),
-            Material(
-              color: chipBg,
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                height: _bubbleBarHeight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 36,
-                      ),
-                      tooltip: t.ddayDecorateBubbleSmaller,
-                      onPressed: canSmaller
-                          ? () => _stepBubbleScale(
-                              bubble.id,
-                              -TogetherBubble.scaleStep,
-                            )
-                          : null,
-                      icon: Icon(
-                        Icons.remove_rounded,
-                        size: 18,
-                        color: canSmaller ? ink : faded,
-                      ),
-                    ),
-                    Text(
-                      '${bubble.scale}',
-                      style: AppTheme.body.copyWith(
-                        fontFamily: 'Galmuri',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: ink,
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 36,
-                      ),
-                      tooltip: t.ddayDecorateBubbleLarger,
-                      onPressed: canLarger
-                          ? () => _stepBubbleScale(
-                              bubble.id,
-                              TogetherBubble.scaleStep,
-                            )
-                          : null,
-                      icon: Icon(
-                        Icons.add_rounded,
-                        size: 18,
-                        color: canLarger ? ink : faded,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (!bubble.isSticker) ...[
-              const SizedBox(width: 8),
-              chip(
-                tooltip: t.ddayDecorateBubbleColor,
-                onTap: () => _pickBubbleColor(bubble),
-                child: const IgnorePointer(
-                  child: RainbowPaletteButton(size: 22),
-                ),
-              ),
-            ],
+            const SizedBox(width: 6),
+            sizeCell,
+            if (!bubble.isSticker) ...[const SizedBox(width: 6), colorCell],
           ],
         ),
       ),

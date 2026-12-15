@@ -7,9 +7,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar, Text;
 import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:path_provider/path_provider.dart';
 import 'package:quotation/data/cloud_consent.dart';
+import 'package:quotation/data/invite_deep_link.dart';
+import 'package:quotation/l10n/app_strings.dart';
 import 'package:quotation/data/membership_controller.dart';
 import 'package:quotation/data/sunflower_seeds_controller.dart';
 
@@ -273,6 +276,9 @@ class MyCharacterController extends ChangeNotifier {
 
   Future<void> _download(String id, String url) async {
     if (_dir == null || url.isEmpty) return;
+    // This phone's own edit is still on its way up: its picture is the
+    // newer one, do not fetch an older server copy over it.
+    if (_uploads.containsKey(id)) return;
     // Already here from this url. A file from before urls were kept is
     // fetched once more, since its owner may have edited it meanwhile.
     if (_paths.containsKey(id) && _urls[id] == url) return;
@@ -301,18 +307,83 @@ class MyCharacterController extends ChangeNotifier {
     }
   }
 
-  /// Saves the owner's hand edit ([gridPng]: the 160x160 picture). The
-  /// server keeps the face, ears and height as they were, stores it and
-  /// returns the new url; friends' phones pick it up from there.
-  Future<void> saveEdit(String id, Uint8List gridPng) async {
-    final res = await FirebaseFunctions.instanceFor(region: 'us-central1')
-        .httpsCallable('edit_my_character')
-        .call<Map<String, dynamic>>({
-          'characterId': id,
-          'png': base64Encode(gridPng),
-        });
-    final url = res.data['url'] as String?;
-    if (url != null) await _download(id, url);
+  /// Edits being sent, per character, one after another.
+  final Map<String, Future<void>> _uploads = {};
+
+  /// Per character: the picture the server last confirmed, to go back to if
+  /// a send fails.
+  final Map<String, Uint8List> _confirmed = {};
+
+  /// Saves the owner's hand edit right away on this phone ([png640]: the
+  /// picture as drawn everywhere) and sends it to the server in the
+  /// background ([gridPng]: the 160x160 grid). The editor keeps the face,
+  /// ears and height locked, so the server's copy comes out the same. If
+  /// the send fails, the picture goes back to the last saved one and the
+  /// user is told.
+  Future<void> saveEdit(String id, Uint8List png640, Uint8List gridPng) async {
+    final path = _paths[id];
+    if (path == null) throw StateError('no_file');
+    final file = File(path);
+    _confirmed.putIfAbsent(id, () => file.readAsBytesSync());
+    await file.writeAsBytes(png640, flush: true);
+    _dropDecoded();
+    notifyListeners();
+    final send = (_uploads[id] ?? Future<void>.value()).then(
+      (_) => _send(id, png640, gridPng),
+    );
+    _uploads[id] = send;
+    unawaited(
+      send.whenComplete(() {
+        if (identical(_uploads[id], send)) {
+          _uploads.remove(id);
+          _confirmed.remove(id);
+        }
+      }),
+    );
+  }
+
+  Future<void> _send(String id, Uint8List png640, Uint8List gridPng) async {
+    try {
+      final res = await FirebaseFunctions.instanceFor(region: 'us-central1')
+          .httpsCallable('edit_my_character')
+          .call<Map<String, dynamic>>({
+            'characterId': id,
+            'png': base64Encode(gridPng),
+          });
+      final url = res.data['url'] as String?;
+      if (url != null && _dir != null) {
+        // The picture here is already this one: just remember its url.
+        _urls[id] = url;
+        await File('${_dir!.path}/$id.url').writeAsString(url, flush: true);
+      }
+      _confirmed[id] = png640;
+    } catch (e) {
+      debugPrint('edit send $id: $e');
+      final back = _confirmed[id];
+      final path = _paths[id];
+      if (back != null && path != null) {
+        await File(path).writeAsBytes(back, flush: true);
+        _dropDecoded();
+        notifyListeners();
+      }
+      final context = InviteDeepLink.navigatorKey?.currentContext;
+      if (context != null && context.mounted) {
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(AppStrings.current.myCharacterEditFailed)),
+          );
+      }
+    }
+  }
+
+  /// Same file name, new picture: drop what Flutter decoded from it.
+  void _dropDecoded() {
+    try {
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+    } catch (_) {}
   }
 
   /// Files a generation. [photo] is the picked (already compressed) image,

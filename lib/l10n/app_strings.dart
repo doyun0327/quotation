@@ -819,8 +819,10 @@ class AppStrings {
       );
   String get myCharacterEditLeaveTitle =>
       _t('수정한 내용을 취소할까요?', 'Cancel your changes?', '編集内容を取り消しますか？');
-  String get myCharacterEditLeaveDiscard => _t('취소', 'Cancel', '取消');
-  String get myCharacterEditLeaveStay => _t('수정', 'Edit', '編集');
+  /// Stay on the editor and keep drawing.
+  String get myCharacterEditLeaveCancel => _t('취소', 'Cancel', '取消');
+  /// Leave and discard the in-progress drawing.
+  String get myCharacterEditLeaveConfirm => _t('확인', 'OK', '確認');
   String get myCharacterEmpty => _t(
         '사진 한 장이면 나만의 햄찌가 생겨요',
         'One photo is all it takes to make your own hamster',

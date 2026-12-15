@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:quotation/data/my_character_controller.dart';
 import 'package:quotation/l10n/app_strings.dart';
 import 'package:quotation/theme/app_colors.dart';
@@ -35,9 +36,11 @@ class MyCharacterEditScreen extends StatefulWidget {
   State<MyCharacterEditScreen> createState() => _MyCharacterEditScreenState();
 }
 
-class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
+class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
+    with WidgetsBindingObserver {
   static const int grid = 160;
   static const String _keepAsset = 'assets/images/my_character/keep_grid.png';
+  static const int _draftBytes = grid * grid * 4;
 
   Uint8List? _cells; // RGBA, grid*grid*4
   Uint8List? _original;
@@ -78,17 +81,79 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
   bool _lockedWarned = false;
 
   bool _saving = false;
+  Timer? _draftDebounce;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _draftDebounce?.cancel();
+    // Best-effort: keep the in-progress drawing if the screen is torn down.
+    if (_dirty && _cells != null) {
+      unawaited(_writeDraft(_cells!));
+    }
     _image?.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      _flushDraftSync();
+    }
+  }
+
+  Future<File> _draftFile() async {
+    final base = await getApplicationSupportDirectory();
+    final dir = Directory('${base.path}/my_character_edit_drafts');
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    return File('${dir.path}/${widget.characterId}.rgba');
+  }
+
+  Future<void> _writeDraft(Uint8List cells) async {
+    try {
+      final file = await _draftFile();
+      await file.writeAsBytes(cells, flush: true);
+    } catch (e) {
+      debugPrint('edit draft write: $e');
+    }
+  }
+
+  /// Sync-ish flush for kill / background (await briefly via unawaited write).
+  void _flushDraftSync() {
+    _draftDebounce?.cancel();
+    final cells = _cells;
+    if (!_dirty || cells == null || _saving) return;
+    unawaited(_writeDraft(Uint8List.fromList(cells)));
+  }
+
+  void _scheduleDraftSave() {
+    if (!_dirty || _cells == null || _saving) return;
+    _draftDebounce?.cancel();
+    _draftDebounce = Timer(const Duration(milliseconds: 350), () {
+      final cells = _cells;
+      if (cells == null || !_dirty) return;
+      unawaited(_writeDraft(Uint8List.fromList(cells)));
+    });
+  }
+
+  Future<void> _clearDraft() async {
+    _draftDebounce?.cancel();
+    try {
+      final file = await _draftFile();
+      if (file.existsSync()) await file.delete();
+    } catch (e) {
+      debugPrint('edit draft clear: $e');
+    }
   }
 
   static bool _sameBytes(Uint8List a, Uint8List b) {
@@ -129,6 +194,22 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
 
   Future<void> _load() async {
     final cells = await _rgba(await File(widget.path).readAsBytes());
+    // Crash / kill draft: restore the unfinished drawing on top of the
+    // last saved picture (original stays the saved file).
+    Uint8List working = cells;
+    try {
+      final draft = await _draftFile();
+      if (draft.existsSync()) {
+        final bytes = await draft.readAsBytes();
+        if (bytes.length == _draftBytes && !_sameBytes(bytes, cells)) {
+          working = Uint8List.fromList(bytes);
+        } else if (bytes.length == _draftBytes) {
+          await draft.delete();
+        }
+      }
+    } catch (e) {
+      debugPrint('edit draft read: $e');
+    }
     final keepRgba = await _rgba(
       (await rootBundle.load(_keepAsset)).buffer.asUint8List(),
     );
@@ -136,6 +217,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     for (var i = 0; i < grid * grid; i++) {
       keep[i] = keepRgba[i * 4] > 127 ? 1 : 0;
     }
+    // Height / figure bounds from the last saved picture (stable lock).
     var top = grid, bottom = 0, left = grid, right = 0;
     for (var y = 0; y < grid; y++) {
       for (var x = 0; x < grid; x++) {
@@ -149,7 +231,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     }
     if (!mounted) return;
     setState(() {
-      _cells = cells;
+      _cells = working;
       _original = Uint8List.fromList(cells);
       _keep = keep;
       _top = top == grid ? 0 : top;
@@ -325,6 +407,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
         if (_undo.length > 60) _undo.removeAt(0);
         _redo.clear();
       });
+      _scheduleDraftSave();
     }
   }
 
@@ -346,6 +429,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
       _cells = _undo.removeLast();
     });
     _render();
+    _scheduleDraftSave();
   }
 
   void _redoStep() {
@@ -355,6 +439,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
       _cells = _redo.removeLast();
     });
     _render();
+    _scheduleDraftSave();
   }
 
   void _reset() {
@@ -365,6 +450,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
       _cells = Uint8List.fromList(_original!);
     });
     _render();
+    unawaited(_clearDraft());
   }
 
   // ------------------------------------------------------------ gestures
@@ -450,12 +536,48 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     return data!.buffer.asUint8List();
   }
 
+  /// The grid at the size every screen draws (640, each cell a 4x4 block).
+  Future<Uint8List> _png640() async {
+    const k = 4, side = grid * k;
+    final src = _cells!;
+    final out = Uint8List(side * side * 4);
+    for (var y = 0; y < side; y++) {
+      final row = (y ~/ k) * grid;
+      for (var x = 0; x < side; x++) {
+        final s = (row + x ~/ k) * 4, d = (y * side + x) * 4;
+        out[d] = src[s];
+        out[d + 1] = src[s + 1];
+        out[d + 2] = src[s + 2];
+        out[d + 3] = src[s + 3];
+      }
+    }
+    final c = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      out,
+      side,
+      side,
+      ui.PixelFormat.rgba8888,
+      c.complete,
+    );
+    final img = await c.future;
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    img.dispose();
+    return data!.buffer.asUint8List();
+  }
+
   Future<void> _save() async {
     if (_saving || _cells == null) return;
     final t = AppStrings.current;
     setState(() => _saving = true);
     try {
-      await myCharacterController.saveEdit(widget.characterId, await _png());
+      // Saved on this phone at once; the server copy follows in the
+      // background (a failed send puts the old picture back and says so).
+      await myCharacterController.saveEdit(
+        widget.characterId,
+        await _png640(),
+        await _png(),
+      );
+      await _clearDraft();
       if (!mounted) return;
       _original = Uint8List.fromList(_cells!);
       ScaffoldMessenger.of(context)
@@ -499,18 +621,24 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
         ),
         actionsAlignment: MainAxisAlignment.center,
         actions: [
+          // Keep drawing as-is.
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(t.myCharacterEditLeaveStay),
+            child: Text(t.myCharacterEditLeaveCancel),
           ),
+          // Leave and drop the in-progress drawing (saved file stays).
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(t.myCharacterEditLeaveDiscard),
+            child: Text(t.myCharacterEditLeaveConfirm),
           ),
         ],
       ),
     );
-    return leave == true;
+    if (leave == true) {
+      await _clearDraft();
+      return true;
+    }
+    return false;
   }
 
   // ------------------------------------------------------------ build
@@ -531,10 +659,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
         appBar: AppBar(
           backgroundColor: const Color(0xFFF3F7FD),
           elevation: 0,
-          leading: IconButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.chevron_left_rounded, size: 28),
-          ),
+          automaticallyImplyLeading: false,
           centerTitle: true,
           title: Text(
             t.myCharacterEditTitle,
@@ -609,8 +734,13 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
                                         ),
                                         Positioned(
                                           top: 8,
-                                          right: 8,
+                                          left: 8,
                                           child: _historyPill(),
+                                        ),
+                                        Positioned(
+                                          top: 8,
+                                          right: 8,
+                                          child: _backChip(),
                                         ),
                                       ],
                                     ),
@@ -640,7 +770,30 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     );
   }
 
-  /// Undo · redo · start over, small and quiet on the canvas corner.
+  /// Back control on the hamster frame (top-right).
+  Widget _backChip() {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.92),
+      borderRadius: BorderRadius.circular(12),
+      elevation: 1,
+      shadowColor: Colors.black.withValues(alpha: 0.15),
+      child: InkWell(
+        onTap: () => Navigator.of(context).maybePop(),
+        borderRadius: BorderRadius.circular(12),
+        child: const SizedBox(
+          width: 40,
+          height: 40,
+          child: Icon(
+            Icons.chevron_left_rounded,
+            size: 28,
+            color: Color(0xFF2C3340),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Undo · redo · start over, on the opposite corner from back.
   Widget _historyPill() {
     Widget button(IconData icon, VoidCallback? onTap) {
       return IconButton(
@@ -695,11 +848,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(14),
-            child: SizedBox(
-              width: 54,
-              height: 50,
-              child: Center(child: child),
-            ),
+            child: SizedBox(width: 54, height: 50, child: Center(child: child)),
           ),
         ),
       );
