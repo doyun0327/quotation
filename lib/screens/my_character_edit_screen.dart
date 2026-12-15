@@ -659,8 +659,12 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
         appBar: AppBar(
           backgroundColor: const Color(0xFFF3F7FD),
           elevation: 0,
-          automaticallyImplyLeading: false,
           centerTitle: true,
+          leading: IconButton(
+            icon: const Icon(Icons.chevron_left_rounded, size: 32),
+            color: const Color(0xFF2C3340),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
           title: Text(
             t.myCharacterEditTitle,
             style: AppTheme.body.copyWith(
@@ -734,13 +738,8 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
                                         ),
                                         Positioned(
                                           top: 8,
-                                          left: 8,
-                                          child: _historyPill(),
-                                        ),
-                                        Positioned(
-                                          top: 8,
                                           right: 8,
-                                          child: _backChip(),
+                                          child: _historyPill(),
                                         ),
                                       ],
                                     ),
@@ -770,30 +769,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
     );
   }
 
-  /// Back control on the hamster frame (top-right).
-  Widget _backChip() {
-    return Material(
-      color: Colors.white.withValues(alpha: 0.92),
-      borderRadius: BorderRadius.circular(12),
-      elevation: 1,
-      shadowColor: Colors.black.withValues(alpha: 0.15),
-      child: InkWell(
-        onTap: () => Navigator.of(context).maybePop(),
-        borderRadius: BorderRadius.circular(12),
-        child: const SizedBox(
-          width: 40,
-          height: 40,
-          child: Icon(
-            Icons.chevron_left_rounded,
-            size: 28,
-            color: Color(0xFF2C3340),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Undo · redo · start over, on the opposite corner from back.
+  /// Undo · redo · start over — top-right of the hamster frame.
   Widget _historyPill() {
     Widget button(IconData icon, VoidCallback? onTap) {
       return IconButton(
