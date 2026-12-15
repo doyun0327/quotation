@@ -67,9 +67,8 @@ class MyCharacterController extends ChangeNotifier {
   static const seedCost = 10;
 
   /// TESTING ONLY: true skips the payment step (the server's FREE_TEST
-  /// in functions_ai/main.py charges nothing). Set both back to false
-  /// before this ships.
-  static const freeTest = true;
+  /// in functions_ai/main.py charges nothing). Keep false in production.
+  static const freeTest = false;
 
   final _db = FirebaseFirestore.instance;
   Directory? _dir;

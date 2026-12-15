@@ -39,9 +39,9 @@ REVENUECAT_SECRET_KEY = SecretParam('REVENUECAT_SECRET_KEY')
 SEED_COST = 10
 MONTHLY_FREE = 1
 # TESTING ONLY: True makes every generation free (nothing is charged or
-# refunded). Set back to False and redeploy before the feature ships;
-# the app has a matching switch (MyCharacterController.freeTest).
-FREE_TEST = True
+# refunded). Keep False in production; the app has a matching switch
+# (MyCharacterController.freeTest).
+FREE_TEST = False
 # RevenueCat entitlements that mean "subscribed": Android, App Store.
 ENTITLEMENTS = ('premium', 'dearly_pro')
 KST = timezone(timedelta(hours=9))
