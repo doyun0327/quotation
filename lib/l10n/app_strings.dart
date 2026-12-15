@@ -803,8 +803,13 @@ class AppStrings {
   String get myCharacterEditEraser => _t('지우개', 'Eraser', '消しゴム');
   String get myCharacterEditPicker => _t('색 고르기', 'Pick color', '色を取る');
   String get myCharacterEditPalette => _t('팔레트', 'Palette', 'パレット');
-  String get myCharacterEditImageColors =>
-      _t('이 그림의 색', 'Colors in this picture', 'この絵の色');
+  String get myCharacterEditCurrentColor =>
+      _t('고른 색', 'Picked', '選んだ色');
+  String get myCharacterEditClear => _t('투명', 'Clear', '透明');
+  String get myCharacterEditEraserSize =>
+      _t('지우개 크기', 'Eraser size', '消しゴムサイズ');
+  String get myCharacterEditPenSize =>
+      _t('펜 굵기', 'Pen size', 'ペンの太さ');
   String get myCharacterEditUndo => _t('되돌리기', 'Undo', '元に戻す');
   String get myCharacterEditRedo => _t('다시하기', 'Redo', 'やり直す');
   String get myCharacterEditReset => _t('처음으로', 'Start over', '最初から');
@@ -818,9 +823,9 @@ class AppStrings {
         '保存できませんでした。もう一度お試しください。',
       );
   String get myCharacterEditLeaveTitle =>
-      _t('수정한 내용을 버릴까요?', 'Discard your changes?', '編集内容を破棄しますか？');
-  String get myCharacterEditLeaveDiscard => _t('버리기', 'Discard', '破棄');
-  String get myCharacterEditLeaveStay => _t('계속 수정', 'Keep editing', '編集を続ける');
+      _t('수정한 내용을 취소할까요?', 'Cancel your changes?', '編集内容を取り消しますか？');
+  String get myCharacterEditLeaveDiscard => _t('취소', 'Cancel', '取消');
+  String get myCharacterEditLeaveStay => _t('수정', 'Edit', '編集');
   String get myCharacterEmpty => _t(
         '사진 한 장이면 나만의 햄찌가 생겨요',
         'One photo is all it takes to make your own hamster',

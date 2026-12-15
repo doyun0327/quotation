@@ -4,9 +4,8 @@ import 'package:quotation/theme/app_theme.dart';
 import 'package:quotation/theme/style_text_scale.dart';
 import 'package:quotation/widgets/pixel_color_tile.dart';
 
-/// Bottom sheet: pick a color from a palette board (+ optional transparent).
-/// Each tap is applied right away through [onChanged]; the sheet stays open
-/// to try other colors and is closed by dragging it down or tapping outside.
+/// Floating colour board. Each tap applies through [onChanged]; drag the
+/// panel to move it; tap outside or the × to close.
 Future<int?> showColorPaletteSheet(
   BuildContext context, {
   required int initialArgb,
@@ -15,27 +14,29 @@ Future<int?> showColorPaletteSheet(
   String? title,
   bool pixelStyle = false,
 }) {
-  return showModalBottomSheet<int>(
+  return showGeneralDialog<int>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: pixelStyle ? const Color(0xFFFFF8F0) : Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(pixelStyle ? 6 : 20),
-      ),
-    ),
-    builder: (ctx) => _ColorPaletteSheet(
-      initialArgb: initialArgb,
-      onChanged: onChanged,
-      allowTransparent: allowTransparent,
-      title: title,
-      pixelStyle: pixelStyle,
-    ),
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.black.withValues(alpha: 0.16),
+    transitionDuration: const Duration(milliseconds: 160),
+    pageBuilder: (ctx, animation, secondary) {
+      return _DraggableColorPalette(
+        initialArgb: initialArgb,
+        onChanged: onChanged,
+        allowTransparent: allowTransparent,
+        title: title,
+        pixelStyle: pixelStyle,
+      );
+    },
+    transitionBuilder: (ctx, animation, secondary, child) {
+      return FadeTransition(opacity: animation, child: child);
+    },
   );
 }
 
-class _ColorPaletteSheet extends StatefulWidget {
-  const _ColorPaletteSheet({
+class _DraggableColorPalette extends StatefulWidget {
+  const _DraggableColorPalette({
     required this.initialArgb,
     required this.onChanged,
     required this.allowTransparent,
@@ -50,11 +51,13 @@ class _ColorPaletteSheet extends StatefulWidget {
   final bool pixelStyle;
 
   @override
-  State<_ColorPaletteSheet> createState() => _ColorPaletteSheetState();
+  State<_DraggableColorPalette> createState() => _DraggableColorPaletteState();
 }
 
-class _ColorPaletteSheetState extends State<_ColorPaletteSheet> {
+class _DraggableColorPaletteState extends State<_DraggableColorPalette> {
   late int _selected;
+  Offset? _offset;
+  Size _panel = Size.zero;
 
   /// Soft pastel rows for pixel widget bg (incl. cream tones from reference).
   static const _pixelPresetRows = <List<int>>[
@@ -248,12 +251,36 @@ class _ColorPaletteSheetState extends State<_ColorPaletteSheet> {
   void initState() {
     super.initState();
     _selected = widget.initialArgb;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _offset != null) return;
+      final media = MediaQuery.of(context);
+      final pad = media.padding;
+      final screen = media.size;
+      final w = (screen.width - 32).clamp(260.0, 340.0);
+      setState(() {
+        _offset = Offset(
+          ((screen.width - w) / 2).clamp(pad.left + 8, screen.width),
+          (screen.height - pad.bottom - 340).clamp(pad.top + 8, screen.height),
+        );
+      });
+    });
   }
 
   void _pick(int argb, {required bool transparent}) {
     final value = transparent ? 0x00000000 : argb;
     setState(() => _selected = value);
     widget.onChanged(value);
+  }
+
+  Offset _clamp(Offset raw, Size screen, EdgeInsets pad) {
+    final pw = _panel.width > 0 ? _panel.width : 300.0;
+    final ph = _panel.height > 0 ? _panel.height : 280.0;
+    final maxX = (screen.width - pw - pad.right).clamp(pad.left, screen.width);
+    final maxY = (screen.height - ph - pad.bottom).clamp(pad.top, screen.height);
+    return Offset(
+      raw.dx.clamp(pad.left, maxX),
+      raw.dy.clamp(pad.top, maxY),
+    );
   }
 
   Widget _swatch(int argb, {required bool transparent}) {
@@ -270,18 +297,36 @@ class _ColorPaletteSheetState extends State<_ColorPaletteSheet> {
         onTap: () => _pick(argb, transparent: transparent),
       );
     }
+    final fill = transparent ? Colors.transparent : Color(argb);
+    final needsRing = !transparent && Color(argb).computeLuminance() > 0.88;
     return GestureDetector(
       onTap: () => _pick(argb, transparent: transparent),
-      child: Container(
-        width: 36,
-        height: 36,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        width: 32,
+        height: 32,
         decoration: BoxDecoration(
-          color: transparent ? Colors.transparent : Color(argb),
+          color: fill,
           shape: BoxShape.circle,
+          // No white outer ring — only a thin grey for near-white swatches,
+          // and an accent ring when selected.
           border: Border.all(
-            color: selected ? const Color(0xFFF26B8A) : const Color(0xFFE0E0E0),
+            color: selected
+                ? const Color(0xFF2C3340)
+                : needsRing
+                    ? const Color(0xFFD0D5DE)
+                    : Colors.transparent,
             width: selected ? 2.5 : 1,
           ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.12),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
         ),
         child: transparent ? CustomPaint(painter: _CheckerPainter()) : null,
       ),
@@ -291,80 +336,173 @@ class _ColorPaletteSheetState extends State<_ColorPaletteSheet> {
   @override
   Widget build(BuildContext context) {
     final t = AppStrings.current;
-    final bottom = MediaQuery.paddingOf(context).bottom;
+    final media = MediaQuery.of(context);
+    final pad = media.padding;
+    final screen = media.size;
     final rows = widget.pixelStyle ? _pixelPresetRows : _presetRows;
-    final sheet = Padding(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE0E6F0),
-                borderRadius: BorderRadius.circular(99),
+    final origin = _offset ??
+        Offset(
+          ((screen.width - 300) / 2).clamp(pad.left + 8, screen.width),
+          (screen.height - pad.bottom - 340).clamp(pad.top + 8, screen.height),
+        );
+
+    final panel = Material(
+      color: widget.pixelStyle ? const Color(0xFFFFF8F0) : Colors.white,
+      elevation: 10,
+      shadowColor: Colors.black.withValues(alpha: 0.22),
+      borderRadius: BorderRadius.circular(widget.pixelStyle ? 6 : 18),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: 260,
+          maxWidth: (screen.width - 32).clamp(260.0, 340.0),
+          maxHeight: screen.height * (widget.pixelStyle ? 0.55 : 0.48),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Drag handle + title + close.
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanUpdate: (d) {
+                  setState(() {
+                    _offset = _clamp(_offset! + d.delta, screen, pad);
+                  });
+                },
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.drag_indicator_rounded,
+                      size: 20,
+                      color: Color(0xFFB0B8C6),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        widget.title ?? t.ddayDecoratePickColor,
+                        style: AppTheme.body.copyWith(
+                          fontFamily: widget.pixelStyle ? 'Galmuri' : null,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF2C3340),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      onPressed: () => Navigator.pop(context, _selected),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: Color(0xFF8A94A6),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            widget.title ?? t.ddayDecoratePickColor,
-            style: AppTheme.body.copyWith(
-              fontFamily: widget.pixelStyle ? 'Galmuri' : null,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: const Color(0xFF2C3340),
-            ),
-          ),
-          const SizedBox(height: 14),
-          if (widget.allowTransparent) ...[
-            Row(
-              children: [
-                _swatch(0x00000000, transparent: true),
-                const SizedBox(width: 10),
-                Text(
-                  t.ddayDecorateTransparent,
-                  style: AppTheme.body.copyWith(
-                    fontFamily: widget.pixelStyle ? 'Galmuri' : null,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF5B6B8C),
+              if (widget.allowTransparent) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    _swatch(0x00000000, transparent: true),
+                    const SizedBox(width: 8),
+                    Text(
+                      t.ddayDecorateTransparent,
+                      style: AppTheme.body.copyWith(
+                        fontFamily: widget.pixelStyle ? 'Galmuri' : null,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF5B6B8C),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+              Flexible(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    children: [
+                      for (final row in rows) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            for (final c in row)
+                              _swatch(c | 0xFF000000, transparent: false),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 14),
-          ],
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height *
-                  (widget.pixelStyle ? 0.52 : 0.36),
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  for (final row in rows) ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        for (final c in row)
-                          _swatch(c | 0xFF000000, transparent: false),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ],
               ),
-            ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final measured = MeasureSize(
+      onChange: (size) {
+        if (size == _panel) return;
+        setState(() {
+          _panel = size;
+          _offset = _clamp(_offset ?? origin, screen, pad);
+        });
+      },
+      child: widget.pixelStyle
+          ? StyleTextScale.pixelOnly(context, panel)
+          : panel,
+    );
+
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        children: [
+          Positioned(
+            left: origin.dx,
+            top: origin.dy,
+            child: measured,
           ),
         ],
       ),
     );
-    // The pixel palette (decorator) keeps pixel-sized letters in the clean look too.
-    return widget.pixelStyle ? StyleTextScale.pixelOnly(context, sheet) : sheet;
+  }
+}
+
+/// Reports child size once laid out (for clamping the floating panel).
+class MeasureSize extends StatefulWidget {
+  const MeasureSize({super.key, required this.onChange, required this.child});
+
+  final ValueChanged<Size> onChange;
+  final Widget child;
+
+  @override
+  State<MeasureSize> createState() => _MeasureSizeState();
+}
+
+class _MeasureSizeState extends State<MeasureSize> {
+  Size? _last;
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final size = context.size;
+      if (size == null || size == _last) return;
+      _last = size;
+      widget.onChange(size);
+    });
+    return widget.child;
   }
 }
 
@@ -387,4 +525,52 @@ class _CheckerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Rainbow disc used as the "more colours" control — no white outer ring.
+class RainbowPaletteButton extends StatelessWidget {
+  const RainbowPaletteButton({
+    super.key,
+    this.onTap,
+    this.size = 36,
+    this.selected = false,
+  });
+
+  final VoidCallback? onTap;
+  final double size;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final disc = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const SweepGradient(
+          colors: [
+            Color(0xFFE53935),
+            Color(0xFFFFB300),
+            Color(0xFFFDD835),
+            Color(0xFF43A047),
+            Color(0xFF1E88E5),
+            Color(0xFF5E35B1),
+            Color(0xFFD81B60),
+            Color(0xFFE53935),
+          ],
+        ),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.18),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+    );
+    if (onTap == null) return disc;
+    return GestureDetector(onTap: onTap, child: disc);
+  }
 }

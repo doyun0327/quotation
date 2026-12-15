@@ -538,9 +538,10 @@ class _ShopScreenState extends State<ShopScreen> {
     _toast(AppStrings.current.characterFavoriteAdded);
   }
 
-  /// Favorites first, then the other usable ones, then locked ones; each
-  /// group keeps the order of [pool].
+  /// Favorites first (in the order they were favorited), then other usable
+  /// ones, then locked ones. Non-favorite groups keep [pool] order.
   static List<AppCharacter> _favoritesFirst(List<AppCharacter> pool) {
+    final favOrder = characterController.favoriteIds;
     int rank(AppCharacter character) {
       if (!characterController.isUsable(character)) return 2;
       return characterController.isFavorite(character) ? 0 : 1;
@@ -549,6 +550,12 @@ class _ShopScreenState extends State<ShopScreen> {
     return [...pool]..sort((a, b) {
       final byRank = rank(a).compareTo(rank(b));
       if (byRank != 0) return byRank;
+      if (rank(a) == 0) {
+        // Last favorited stays last among favorites.
+        return favOrder
+            .indexOf(a.id)
+            .compareTo(favOrder.indexOf(b.id));
+      }
       return pool.indexOf(a).compareTo(pool.indexOf(b));
     });
   }

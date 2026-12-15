@@ -45,11 +45,13 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
   int _bottom = grid; // exclusive
   ui.Image? _image;
 
-  /// Colours taken from the picture, shown in the full palette sheet.
-  List<Color> _imageColors = const [];
-
   _Tool _tool = _Tool.pen;
   Color _color = const Color(0xFFE53935);
+
+  /// Brush side length in cells (1×1, 2×2, or 3×3).
+  int _penSize = 1;
+  int _eraserSize = 1;
+  static const _brushSizes = <int>[1, 2, 3];
 
   /// Fixed rainbow strip on the editor (red → violet).
   static const _quickColors = <Color>[
@@ -60,40 +62,6 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     Color(0xFF1E88E5), // 파
     Color(0xFF3949AB), // 남
     Color(0xFF8E24AA), // 보
-  ];
-
-  /// Extra colours for the pixel palette board (not in the quick strip).
-  static const _boardColors = <Color>[
-    Color(0xFF000000),
-    Color(0xFF2C3340),
-    Color(0xFF5C6570),
-    Color(0xFF9AA3AF),
-    Color(0xFFDCE4F0),
-    Color(0xFFFFFFFF),
-    Color(0xFF5D4037),
-    Color(0xFF8D6E63),
-    Color(0xFFBCAAA4),
-    Color(0xFFE0A890),
-    Color(0xFFF5C6A5),
-    Color(0xFFFFE0BD),
-    Color(0xFFC62828),
-    Color(0xFFEF6C00),
-    Color(0xFFF9A825),
-    Color(0xFF2E7D32),
-    Color(0xFF1565C0),
-    Color(0xFF283593),
-    Color(0xFF6A1B9A),
-    Color(0xFFAD1457),
-    Color(0xFFFFCDD2),
-    Color(0xFFFFE0B2),
-    Color(0xFFFFF9C4),
-    Color(0xFFC8E6C9),
-    Color(0xFFBBDEFB),
-    Color(0xFFC5CAE9),
-    Color(0xFFE1BEE7),
-    Color(0xFFF8BBD0),
-    Color(0xFF80CBC4),
-    Color(0xFFFFAB91),
   ];
 
   final List<Uint8List> _undo = [];
@@ -180,7 +148,6 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
       keep[i] = keepRgba[i * 4] > 127 ? 1 : 0;
     }
     var top = grid, bottom = 0, left = grid, right = 0;
-    final counts = <int, int>{};
     for (var y = 0; y < grid; y++) {
       for (var x = 0; x < grid; x++) {
         final d = (y * grid + x) * 4;
@@ -189,21 +156,8 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
         if (y + 1 > bottom) bottom = y + 1;
         if (x < left) left = x;
         if (x + 1 > right) right = x + 1;
-        final argb =
-            0xFF000000 | (cells[d] << 16) | (cells[d + 1] << 8) | cells[d + 2];
-        counts[argb] = (counts[argb] ?? 0) + 1;
       }
     }
-    // The picture's own colours, most used first (at most 30), shown from
-    // dark to light.
-    final common =
-        (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
-            .take(30)
-            .map((e) => Color(e.key))
-            .toList()
-          ..sort(
-            (a, b) => a.computeLuminance().compareTo(b.computeLuminance()),
-          );
     if (!mounted) return;
     setState(() {
       _cells = cells;
@@ -211,7 +165,6 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
       _keep = keep;
       _top = top == grid ? 0 : top;
       _bottom = bottom == 0 ? grid : bottom;
-      _imageColors = common;
       _figure = right > left
           ? Rect.fromLTRB(
               left.toDouble(),
@@ -257,23 +210,60 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     return (x, y);
   }
 
-  /// Paints one cell; false when it is locked.
-  bool _apply(int x, int y) {
+  bool get _isClearColor => _color.a == 0;
+
+  /// Paints or erases one cell; false when it is locked.
+  bool _applyCell(int x, int y) {
     final cells = _cells!, keep = _keep!;
     final i = y * grid + x;
     if (keep[i] == 1) return false;
     final d = i * 4;
     if (_tool == _Tool.eraser) {
-      cells[d] = cells[d + 1] = cells[d + 2] = cells[d + 3] = 0;
+      // Restore the starting / last-saved pixel (not a hole).
+      final o = _original!;
+      cells[d] = o[d];
+      cells[d + 1] = o[d + 1];
+      cells[d + 2] = o[d + 2];
+      cells[d + 3] = o[d + 3];
       return true;
     }
     if (y < _top || y >= _bottom) return false; // height stays
+    if (_isClearColor) {
+      // Palette "투명": punch a hole (for cleaning stray original lines).
+      cells[d] = cells[d + 1] = cells[d + 2] = cells[d + 3] = 0;
+      return true;
+    }
     final c = _color.toARGB32();
     cells[d] = (c >> 16) & 0xFF;
     cells[d + 1] = (c >> 8) & 0xFF;
     cells[d + 2] = c & 0xFF;
     cells[d + 3] = 255;
     return true;
+  }
+
+  /// Pen uses [_penSize]×[_penSize]; eraser uses [_eraserSize]×[_eraserSize].
+  bool _stamp(int cx, int cy) {
+    final size = _tool == _Tool.eraser ? _eraserSize : _penSize;
+    final origin = size ~/ 2;
+    var lockedHit = false;
+    var any = false;
+    for (var dy = 0; dy < size; dy++) {
+      for (var dx = 0; dx < size; dx++) {
+        final x = cx - origin + dx;
+        final y = cy - origin + dy;
+        if (x < 0 || y < 0 || x >= grid || y >= grid) continue;
+        if (_applyCell(x, y)) {
+          any = true;
+        } else if (_keep![y * grid + x] == 1) {
+          lockedHit = true;
+        }
+      }
+    }
+    if (lockedHit && !_lockedWarned) {
+      _lockedWarned = true;
+      _toast(AppStrings.current.myCharacterEditLocked);
+    }
+    return any;
   }
 
   void _paintLine((int, int) a, (int, int) b) {
@@ -283,9 +273,8 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     final dx = (x1 - x0).abs(), sx = x0 < x1 ? 1 : -1;
     final dy = -(y1 - y0).abs(), sy = y0 < y1 ? 1 : -1;
     var err = dx + dy;
-    var lockedHit = false;
     while (true) {
-      if (!_apply(x0, y0) && _keep![y0 * grid + x0] == 1) lockedHit = true;
+      _stamp(x0, y0);
       if (x0 == x1 && y0 == y1) break;
       final e2 = 2 * err;
       if (e2 >= dy) {
@@ -296,10 +285,6 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
         err += dx;
         y0 += sy;
       }
-    }
-    if (lockedHit && !_lockedWarned) {
-      _lockedWarned = true;
-      _toast(AppStrings.current.myCharacterEditLocked);
     }
   }
 
@@ -513,7 +498,17 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        content: Text(t.myCharacterEditLeaveTitle, style: AppTheme.body),
+        contentPadding: const EdgeInsets.fromLTRB(24, 36, 24, 12),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+        content: Text(
+          t.myCharacterEditLeaveTitle,
+          textAlign: TextAlign.center,
+          style: AppTheme.body.copyWith(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -644,6 +639,24 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
                     ),
                     const SizedBox(height: 12),
                     _toolRow(t, accent),
+                    if (_tool == _Tool.pen) ...[
+                      const SizedBox(height: 8),
+                      _brushSizeRow(
+                        label: t.myCharacterEditPenSize,
+                        selected: _penSize,
+                        accent: accent,
+                        onSelect: (size) => setState(() => _penSize = size),
+                      ),
+                    ],
+                    if (_tool == _Tool.eraser) ...[
+                      const SizedBox(height: 8),
+                      _brushSizeRow(
+                        label: t.myCharacterEditEraserSize,
+                        selected: _eraserSize,
+                        accent: accent,
+                        onSelect: (size) => setState(() => _eraserSize = size),
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     _paletteRow(accent),
                     const SizedBox(height: 12),
@@ -700,6 +713,39 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     );
   }
 
+  Widget _brushSizeRow({
+    required String label,
+    required int selected,
+    required Color accent,
+    required ValueChanged<int> onSelect,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: AppTheme.body.copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(width: 10),
+          for (final size in _brushSizes) ...[
+            _BrushSizeChip(
+              size: size,
+              selected: selected == size,
+              accent: accent,
+              onTap: () => onSelect(size),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
+
   void _pickColor(Color c) {
     setState(() {
       _color = c;
@@ -710,59 +756,16 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
   Future<void> _openPaletteBoard(Color accent) async {
     final picked = await showModalBottomSheet<Color>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: const Color(0xFFF3F7FD),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
       ),
       builder: (context) {
-        final t = AppStrings.current;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            0,
-            16,
-            16 + MediaQuery.paddingOf(context).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                t.myCharacterEditPalette,
-                style: AppTheme.body.copyWith(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _PixelColorGrid(
-                colors: _boardColors,
-                selected: _color,
-                accent: accent,
-                onPick: (c) => Navigator.pop(context, c),
-              ),
-              if (_imageColors.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text(
-                  t.myCharacterEditImageColors,
-                  style: AppTheme.body.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.muted,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _PixelColorGrid(
-                  colors: _imageColors,
-                  selected: _color,
-                  accent: accent,
-                  onPick: (c) => Navigator.pop(context, c),
-                ),
-              ],
-            ],
-          ),
+        return _PixelPaletteSheet(
+          initial: _color,
+          accent: accent,
         );
       },
     );
@@ -771,22 +774,69 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
 
   Widget _paletteRow(Color accent) {
     final t = AppStrings.current;
-    final selected = _tool != _Tool.eraser;
+    final painting = _tool != _Tool.eraser;
+    final clear = _isClearColor;
+    final inQuick =
+        !clear && _quickColors.any((c) => c.toARGB32() == _color.toARGB32());
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
+          // Always shows the active paint colour (incl. eyedropper / clear).
+          SizedBox(
+            width: 44,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  height: 36,
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: painting ? accent : const Color(0xFF2C3340),
+                      width: painting ? 3 : 1,
+                    ),
+                  ),
+                  clipBehavior: Clip.hardEdge,
+                  child: clear
+                      ? const _CheckerboardFill()
+                      : ColoredBox(color: _color),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  clear
+                      ? t.myCharacterEditClear
+                      : t.myCharacterEditCurrentColor,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.body.copyWith(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
           for (final c in _quickColors) ...[
             Expanded(
               child: _PixelSwatch(
                 color: c,
-                selected: selected && c.toARGB32() == _color.toARGB32(),
+                selected: painting && !clear && c.toARGB32() == _color.toARGB32(),
                 accent: accent,
                 onTap: () => _pickColor(c),
               ),
             ),
             const SizedBox(width: 4),
           ],
+          Expanded(
+            child: _ClearSwatch(
+              selected: painting && clear,
+              accent: accent,
+              onTap: () => _pickColor(const Color(0x00000000)),
+            ),
+          ),
+          const SizedBox(width: 4),
           Expanded(
             child: Material(
               color: Colors.white,
@@ -796,7 +846,10 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
                   height: 36,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    border: Border.all(color: accent, width: 2),
+                    border: Border.all(
+                      color: accent,
+                      width: painting && !inQuick && !clear ? 3 : 2,
+                    ),
                   ),
                   child: Text(
                     t.myCharacterEditPalette,
@@ -813,6 +866,47 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _BrushSizeChip extends StatelessWidget {
+  const _BrushSizeChip({
+    required this.size,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final int size;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final box = 10.0 + size * 4;
+    return Material(
+      color: selected ? accent : Colors.white,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          width: 40,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: selected ? accent : const Color(0xFF2C3340),
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: Container(
+            width: box,
+            height: box,
+            color: selected ? Colors.white : const Color(0xFF2C3340),
+          ),
+        ),
       ),
     );
   }
@@ -851,42 +945,245 @@ class _PixelSwatch extends StatelessWidget {
   }
 }
 
-class _PixelColorGrid extends StatelessWidget {
-  const _PixelColorGrid({
-    required this.colors,
+class _ClearSwatch extends StatelessWidget {
+  const _ClearSwatch({
     required this.selected,
     required this.accent,
-    required this.onPick,
+    required this.onTap,
   });
 
-  final List<Color> colors;
-  final Color selected;
+  final bool selected;
   final Color accent;
-  final ValueChanged<Color> onPick;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: colors.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 6,
-        mainAxisSpacing: 4,
-        crossAxisSpacing: 4,
-        childAspectRatio: 1,
+    return Material(
+      color: Colors.white,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 36,
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: selected ? accent : const Color(0xFF2C3340),
+              width: selected ? 3 : 1,
+            ),
+          ),
+          clipBehavior: Clip.hardEdge,
+          child: const _CheckerboardFill(),
+        ),
       ),
-      itemBuilder: (context, i) {
-        final c = colors[i];
-        return _PixelSwatch(
-          color: c,
-          selected: c.toARGB32() == selected.toARGB32(),
-          accent: accent,
-          onTap: () => onPick(c),
-        );
-      },
     );
   }
+}
+
+class _CheckerboardFill extends StatelessWidget {
+  const _CheckerboardFill();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _CheckerboardPainter(),
+      child: const SizedBox.expand(),
+    );
+  }
+}
+
+class _CheckerboardPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    const a = Color(0xFFE8ECF2);
+    const b = Color(0xFFB8C0CC);
+    const step = 6.0;
+    final paint = Paint();
+    for (var y = 0.0; y < size.height; y += step) {
+      for (var x = 0.0; x < size.width; x += step) {
+        final dark = ((x / step).floor() + (y / step).floor()).isOdd;
+        paint.color = dark ? b : a;
+        canvas.drawRect(Rect.fromLTWH(x, y, step, step), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Bottom sheet: a pixel colour wheel (every hue) plus optional colours
+/// taken from the picture.
+class _PixelPaletteSheet extends StatelessWidget {
+  const _PixelPaletteSheet({
+    required this.initial,
+    required this.accent,
+  });
+
+  final Color initial;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppStrings.current;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 12 + bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            t.myCharacterEditPalette,
+            style: AppTheme.body.copyWith(
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+              color: accent,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: _PixelColorWheel(
+              color: initial,
+              size: 260,
+              // One tap picks the colour and closes the sheet.
+              onChanged: (c) => Navigator.pop(context, c),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// HSV colour wheel drawn as a coarse pixel grid (no smooth gradient).
+class _PixelColorWheel extends StatelessWidget {
+  const _PixelColorWheel({
+    required this.color,
+    required this.size,
+    required this.onChanged,
+  });
+
+  final Color color;
+  final double size;
+  final ValueChanged<Color> onChanged;
+
+  /// How many cells across the diameter — chunky pixel look.
+  static const int cells = 28;
+
+  static Color colorAt(int cx, int cy) {
+    final mid = (cells - 1) / 2.0;
+    final dx = cx - mid;
+    final dy = cy - mid;
+    final r = math.sqrt(dx * dx + dy * dy) / (mid + 0.001);
+    if (r > 1.02) return const Color(0x00000000);
+    final sat = r.clamp(0.0, 1.0);
+    // 0 at the top (+y down in screens): match a normal wheel (red on top-right).
+    var hue = (math.atan2(dx, -dy) * 180 / math.pi) % 360;
+    if (hue < 0) hue += 360;
+    return HSVColor.fromAHSV(1, hue, sat, 1).toColor();
+  }
+
+  void _pick(Offset local) {
+    final cell = size / cells;
+    final cx = (local.dx / cell).floor().clamp(0, cells - 1);
+    final cy = (local.dy / cell).floor().clamp(0, cells - 1);
+    final mid = (cells - 1) / 2.0;
+    final dx = cx - mid;
+    final dy = cy - mid;
+    if (math.sqrt(dx * dx + dy * dy) > mid + 0.6) return;
+    onChanged(colorAt(cx, cy));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hsv = HSVColor.fromColor(color);
+    return GestureDetector(
+      // Tap (or first touch) picks; no drag-preview — the sheet closes at once.
+      onTapDown: (d) => _pick(d.localPosition),
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _PixelWheelPainter(
+          cells: cells,
+          selected: color,
+          selectedHue: hsv.hue,
+          selectedSat: hsv.saturation,
+        ),
+      ),
+    );
+  }
+}
+
+class _PixelWheelPainter extends CustomPainter {
+  _PixelWheelPainter({
+    required this.cells,
+    required this.selected,
+    required this.selectedHue,
+    required this.selectedSat,
+  });
+
+  final int cells;
+  final Color selected;
+  final double selectedHue;
+  final double selectedSat;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cell = size.shortestSide / cells;
+    final mid = (cells - 1) / 2.0;
+    final paint = Paint()..isAntiAlias = false;
+    for (var y = 0; y < cells; y++) {
+      for (var x = 0; x < cells; x++) {
+        final dx = x - mid;
+        final dy = y - mid;
+        final r = math.sqrt(dx * dx + dy * dy) / (mid + 0.001);
+        if (r > 1.02) continue;
+        paint.color = _PixelColorWheel.colorAt(x, y);
+        canvas.drawRect(
+          Rect.fromLTWH(x * cell, y * cell, cell + 0.5, cell + 0.5),
+          paint,
+        );
+      }
+    }
+
+    // White rim around the wheel.
+    final radius = (mid + 0.55) * cell;
+    final center = Offset(size.width / 2, size.height / 2);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..isAntiAlias = false,
+    );
+
+    // Centre preview of the chosen colour.
+    final previewR = size.shortestSide * 0.16;
+    canvas.drawCircle(center, previewR + 3, Paint()..color = Colors.white);
+    canvas.drawCircle(center, previewR, Paint()..color = selected);
+
+    // Marker on the wheel for the current hue/sat.
+    final markerR = selectedSat.clamp(0.0, 1.0) * mid * cell;
+    final rad = selectedHue * math.pi / 180;
+    final marker = Offset(
+      center.dx + markerR * math.sin(rad),
+      center.dy - markerR * math.cos(rad),
+    );
+    canvas.drawCircle(marker, cell * 0.85, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      marker,
+      cell * 0.55,
+      Paint()
+        ..color = selected
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PixelWheelPainter old) =>
+      old.selected != selected ||
+      old.selectedHue != selectedHue ||
+      old.selectedSat != selectedSat;
 }
 
 class _ToolButton extends StatelessWidget {

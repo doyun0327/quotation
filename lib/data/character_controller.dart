@@ -615,6 +615,9 @@ class CharacterController extends ChangeNotifier {
 
   bool isFavorite(AppCharacter character) => _favorites.contains(character.id);
 
+  /// Favorite ids in the order they were added (last favorited is last).
+  List<String> get favoriteIds => List<String>.unmodifiable(_favorites);
+
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     _hasPicked = prefs.getBool(_pickedKey) ?? false;
@@ -664,7 +667,8 @@ class CharacterController extends ChangeNotifier {
     return true;
   }
 
-  /// Marks an owned character so it stays at the front of the list.
+  /// Marks an owned character as favorite. New favorites append to the end
+  /// of [favoriteIds] so shop lists can keep add-order inside the favorite group.
   Future<void> toggleFavorite(AppCharacter character) async {
     if (!isUsable(character)) return;
     if (_favorites.contains(character.id)) {

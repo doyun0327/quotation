@@ -952,23 +952,43 @@ def fix_face_fringe(grid, base, keep):
 
 
 def fill_hair_pockets(grid, keep):
-    """Holes inside the figure (transparent, not reaching the canvas edge).
-    One mostly walled in by hair is hair behind the shoulders the model left
-    as background: it takes the hair color. Others (between an arm and the
-    body, between the legs) are real gaps and stay open."""
+    """Holes in the hair the model left as background.
+
+    1) Enclosed pockets mostly ringed by hair → fill (classic).
+    2) Small bays open to the canvas edge in the crown→shoulder band → fill
+       when mostly ringed by hair (lower-side hair often opens to air).
+    3) A few morphological passes close shallow notches (3+ hair neighbors).
+
+    Hair colours are sampled from crown through mid-torso sides — not only
+    the forehead — so lower-strand shades still match."""
     gp, kp = grid.load(), keep.load()
+    # Crown through side/lower hair (past the chin a bit for long styles).
+    y_lo = max(0, FOREHEAD_ROWS[0] - 16)
+    y_hi = min(GRID, NECK_ROW + 40)
     hair = {}
-    for y in range(FOREHEAD_ROWS[0] - 12, FOREHEAD_ROWS[0] + 4):
+    for y in range(y_lo, y_hi):
         for x in range(GRID):
             c = gp[x, y]
-            if c[3] and not kp[x, y] and 40 <= _lum(c) < 200 and not _skin(c):
+            if c[3] and not kp[x, y] and 25 <= _lum(c) < 210 and not _skin(c):
                 hair[c[:3]] = hair.get(c[:3], 0) + 1
     hair = {c for c, n in hair.items() if n >= 3}
     if not hair:
         return 0
 
-    def is_hair(c):
-        return any(sum(abs(c[i] - h[i]) for i in range(3)) <= 30 for h in hair)
+    def is_hair(c, tol=36):
+        return any(sum(abs(c[i] - h[i]) for i in range(3)) <= tol for h in hair)
+
+    def ring_stats(comp):
+        ring = [gp[x + dx, y + dy]
+                for x, y in comp
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                if 0 <= x + dx < GRID and 0 <= y + dy < GRID and gp[x + dx, y + dy][3]]
+        colored = [c for c in ring if _lum(c) >= 55]
+        hairy = [c for c in colored if is_hair(c)]
+        return colored, hairy
+
+    def median_fill(hairy):
+        return tuple(int(statistics.median(c[i] for c in hairy)) for i in range(3)) + (255,)
 
     seen, filled = set(), 0
     for y0 in range(GRID):
@@ -987,18 +1007,46 @@ def fill_hair_pockets(grid, keep):
                     if 0 <= q[0] < GRID and 0 <= q[1] < GRID and q not in seen and not gp[q][3]:
                         seen.add(q)
                         stack.append(q)
-            if edge or len(comp) > 400:
+            if len(comp) > 500:
                 continue
-            ring = [gp[x + dx, y + dy] for x, y in comp for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
-                    if 0 <= x + dx < GRID and 0 <= y + dy < GRID and gp[x + dx, y + dy][3]]
-            colored = [c for c in ring if _lum(c) >= 60]        # outlines say nothing
-            hairy = [c for c in colored if is_hair(c)]
-            if not colored or len(hairy) / len(colored) < 0.6:
+            mid_y = sum(p[1] for p in comp) / len(comp)
+            in_hair_band = y_lo <= mid_y < y_hi
+            colored, hairy = ring_stats(comp)
+            if not colored or not hairy:
                 continue
-            fill = tuple(int(statistics.median(c[i] for c in hairy)) for i in range(3)) + (255,)
+            ratio = len(hairy) / len(colored)
+            # Enclosed: slightly looser ratio. Open bays: only small ones in
+            # the hair band with a stronger hair ring (else leg/arm gaps).
+            if edge:
+                if not in_hair_band or len(comp) > 140 or ratio < 0.7:
+                    continue
+            else:
+                if ratio < 0.55:
+                    continue
+            fill = median_fill(hairy)
             for q in comp:
                 gp[q] = fill
             filled += len(comp)
+
+    # Close shallow notches / 1-cell gaps along lower hair (iterative).
+    for _ in range(3):
+        edits = []
+        for y in range(y_lo, y_hi):
+            for x in range(GRID):
+                if gp[x, y][3] or kp[x, y]:
+                    continue
+                n4 = [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                      if 0 <= x + dx < GRID and 0 <= y + dy < GRID]
+                opaque = [gp[q] for q in n4 if gp[q][3]]
+                hairy = [c for c in opaque if is_hair(c)]
+                if len(hairy) >= 3 or (
+                        len(opaque) >= 3 and hairy and len(hairy) / len(opaque) >= 0.75):
+                    edits.append(((x, y), median_fill(hairy)))
+        if not edits:
+            break
+        for q, col in edits:
+            gp[q] = col
+            filled += 1
     return filled
 
 
