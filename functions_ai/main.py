@@ -1,12 +1,14 @@
 """"My character" generation for Dear Darling.
 
 The app files `myCharacterJobs/{jobId}` with the cropped photo (the person
-only) and how it pays: `monthly` (subscribers, once a month) or `seeds`
-(10 sunflower seeds). This function charges, runs the tested pipeline from
-tool/outfit_lab (lab_core.py is a copy of it), stores the finished 640x640
-PNG, lists it in `myCharacters/{characterId}` and pushes the result. The
-photo is deleted from the job either way and is never written anywhere else.
-Payment is checked before drawing but taken only after the finished\npicture is stored, so a failed generation costs the user nothing.
+only) and how it pays: `monthly` (subscribers, once per subscription
+renewal period) or `seeds` (10 sunflower seeds). This function charges,
+runs the tested pipeline from tool/outfit_lab (lab_core.py is a copy of
+it), stores the finished 640x640 PNG, lists it in
+`myCharacters/{characterId}` and pushes the result. The photo is deleted
+from the job either way and is never written anywhere else. Payment is
+checked before drawing but taken only after the finished picture is
+stored, so a failed generation costs the user nothing.
 """
 import base64
 import io
@@ -51,39 +53,63 @@ class Rejected(Exception):
         self.code = code
 
 
-def _month():
+def _calendar_month():
+    """Legacy quota key (YYYY-MM in KST); only used to carry old uses over."""
     return datetime.now(KST).strftime('%Y-%m')
 
 
-def _subscribed(uid):
+def _fetch_subscriber(uid):
     req = urllib.request.Request(
         f'https://api.revenuecat.com/v1/subscribers/{urllib.parse.quote(uid)}',
         headers={'Authorization': f'Bearer {REVENUECAT_SECRET_KEY.value}'})
     with urllib.request.urlopen(req, timeout=20) as r:
-        sub = json.loads(r.read()).get('subscriber', {})
+        return json.loads(r.read()).get('subscriber', {})
+
+
+def _active_period(sub):
+    """Active subscription period key = RevenueCat entitlement purchase_date
+    (updates on each renewal). Returns (active, period_key)."""
     now = datetime.now(timezone.utc)
     for name in ENTITLEMENTS:
         ent = (sub.get('entitlements') or {}).get(name)
         if not ent:
             continue
         exp = ent.get('expires_date')
-        if exp is None:
-            return True
-        if datetime.fromisoformat(exp.replace('Z', '+00:00')) > now:
-            return True
-    return False
+        active = exp is None or datetime.fromisoformat(
+            exp.replace('Z', '+00:00')) > now
+        if not active:
+            continue
+        period = ent.get('purchase_date') or exp
+        if period:
+            return True, period
+        return True, name
+    return False, None
 
 
-def _check(db, uid, pay, month):
+def _quota_used(db, uid, period):
+    """Uses for this billing period. New docs: {period, used}. Old docs had
+    calendar YYYY-MM counters — carry that count into the current period once."""
+    ref = db.collection('myCharacterQuota').document(uid)
+    doc = ref.get().to_dict() or {}
+    if doc.get('period') == period:
+        return int(doc.get('used') or 0)
+    carried = int(doc.get(_calendar_month()) or 0)
+    if carried:
+        ref.set({'period': period, 'used': carried}, merge=True)
+        return carried
+    return 0
+
+
+def _check(db, uid, pay, period):
     """Before drawing: can this request be paid? Nothing is taken yet (the
-    charge comes only after the finished picture is stored). Raises Rejected."""
+    charge comes only after the finished picture is stored). Raises Rejected.
+    For monthly pay, [period] must already be the active billing period key."""
     if FREE_TEST:
         return
     if pay == 'monthly':
-        if not _subscribed(uid):
+        if not period:
             raise Rejected('not_subscribed')
-        used = (db.collection('myCharacterQuota').document(uid).get().to_dict() or {}).get(month) or 0
-        if used >= MONTHLY_FREE:
+        if _quota_used(db, uid, period) >= MONTHLY_FREE:
             raise Rejected('monthly_used')
     else:
         snap = seeds.wallet_ref(db, uid).get()
@@ -95,15 +121,27 @@ def _check(db, uid, pay, month):
             raise Rejected('not_enough_seeds')
 
 
-def _charge_done(db, uid, pay, month):
-    """After the picture is stored: takes the monthly use or the seeds. One
+def _charge_done(db, uid, pay, period):
+    """After the picture is stored: takes the period use or the seeds. One
     generation per user runs at a time (the lock), so what _check saw still
     holds; if seeds were spent elsewhere meanwhile, what is left is taken."""
     if FREE_TEST:
         return
     if pay == 'monthly':
-        db.collection('myCharacterQuota').document(uid).set(
-            {month: firestore.Increment(1)}, merge=True)
+        if not period:
+            return
+        ref = db.collection('myCharacterQuota').document(uid)
+
+        @firestore.transactional
+        def run(tx):
+            data = ref.get(transaction=tx).to_dict() or {}
+            if data.get('period') == period:
+                tx.set(ref, {'period': period, 'used': firestore.Increment(1)},
+                       merge=True)
+            else:
+                tx.set(ref, {'period': period, 'used': 1}, merge=True)
+
+        run(db.transaction())
     else:
         seeds.take_upto(db, uid, SEED_COST)
 
@@ -292,11 +330,15 @@ def make_my_character(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | 
     if claim(db.transaction()) != 'go':
         return
 
-    month = _month()
+    period = None
     try:
         if not uid or pay not in ('monthly', 'seeds') or not photo:
             raise Rejected('bad_request')
-        _check(db, uid, pay, month)
+        if pay == 'monthly' and not FREE_TEST:
+            active, period = _active_period(_fetch_subscriber(uid))
+            if not active or not period:
+                raise Rejected('not_subscribed')
+        _check(db, uid, pay, period)
     except Rejected as r:
         ref.update({'status': 'rejected', 'reason': r.code, 'photo': firestore.DELETE_FIELD,
                     'finishedAt': firestore.SERVER_TIMESTAMP})
@@ -308,7 +350,10 @@ def make_my_character(event: firestore_fn.Event[firestore_fn.DocumentSnapshot | 
         _unlock(db, uid, ref.id)
         return
 
-    ref.update({'status': 'queued', 'month': month, 'queuedAt': firestore.SERVER_TIMESTAMP})
+    queued = {'status': 'queued', 'queuedAt': firestore.SERVER_TIMESTAMP}
+    if period:
+        queued['period'] = period
+    ref.update(queued)
     try:
         # Task functions read the request body's 'data' field.
         admin_functions.task_queue('drawmycharacter').enqueue({'data': {'jobId': ref.id}})
@@ -353,7 +398,9 @@ def drawmycharacter(req: tasks_fn.CallableRequest) -> None:
             return 'stale', cur
         return 'skip', cur
     state, job = start(db.transaction())
-    uid, pay, month = job.get('uid'), job.get('pay'), job.get('month') or _month()
+    uid, pay = job.get('uid'), job.get('pay')
+    # New jobs store period; in-flight ones may still have month (YYYY-MM).
+    period = job.get('period') or job.get('month')
     if state == 'stale':
         _push(db, uid, 'my_character_failed', {'jobId': job_id, 'reason': 'server'})
         _unlock(db, uid, job_id)
@@ -369,7 +416,7 @@ def drawmycharacter(req: tasks_fn.CallableRequest) -> None:
         character_id = _new_character_id()
         url = _upload(uid, character_id, buf.getvalue())
         # The picture is fully drawn and stored: only now is it paid for.
-        _charge_done(db, uid, pay, month)
+        _charge_done(db, uid, pay, period)
         db.collection('myCharacters').document(character_id).set({
             'uid': uid, 'url': url, 'jobId': job_id,
             'createdAt': firestore.SERVER_TIMESTAMP,

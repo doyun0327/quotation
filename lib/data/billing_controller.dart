@@ -48,6 +48,11 @@ class BillingController extends ChangeNotifier {
 
   bool get isBusy => _busy;
 
+  /// Latest purchase/renewal time of the active premium entitlement.
+  /// Used as the billing-period key for the free my-hamster quota.
+  String? _premiumPeriodKey;
+  String? get premiumPeriodKey => _premiumPeriodKey;
+
   Future<void> initialize() async {
     final code = await _ensureConfigured();
     if (code != null) {
@@ -566,13 +571,27 @@ class BillingController extends ChangeNotifier {
 
   void _apply(CustomerInfo info) {
     final premium = _hasPremium(info);
-    final ent = info.entitlements.all[kPremiumEntitlementId];
+    final ent = info.entitlements.active[kPremiumEntitlementId] ??
+        info.entitlements.all[kPremiumEntitlementId];
+    final EntitlementInfo? periodEnt = () {
+      if (ent != null && ent.isActive) return ent;
+      for (final e in info.entitlements.active.values) {
+        if (_isMonthlyProduct(e.productIdentifier)) return e;
+      }
+      return null;
+    }();
+    final nextPeriod = periodEnt?.latestPurchaseDate;
+    final periodChanged = _premiumPeriodKey != nextPeriod;
+    if (periodChanged) {
+      _premiumPeriodKey = nextPeriod;
+    }
     debugPrint(
       '[billing] apply premium=$premium was=${membershipController.isPremium} '
       'user=${info.originalAppUserId} firebase=${FirebaseAuth.instance.currentUser?.uid} '
       'rcLoggedIn=$_loggedInUid syncing=$_syncing '
       'synced=${_syncedUsers.contains(info.originalAppUserId)} '
       'subs=${info.activeSubscriptions} '
+      'period=$nextPeriod '
       'ent=${ent == null ? 'none' : 'active=${ent.isActive} exp=${ent.expirationDate} '
           'willRenew=${ent.willRenew} sandbox=${ent.isSandbox} '
           'unsub=${ent.unsubscribeDetectedAt} billingIssue=${ent.billingIssueDetectedAt}'} '
@@ -584,11 +603,15 @@ class BillingController extends ChangeNotifier {
       // Updates during the store check do not lock; its result decides.
     } else if (!_needsStoreSync(info)) {
       membershipController.setPremium(false);
+      if (_premiumPeriodKey != null) {
+        _premiumPeriodKey = null;
+      }
     } else {
       // Keep the current state until the store has been checked, so a paid
       // plan does not flash locked.
       unawaited(_syncStorePurchases(info.originalAppUserId));
     }
+    if (periodChanged) notifyListeners();
     // Bought packs (non-consumables) stay in the purchase history forever.
     final bought = {
       ...info.allPurchasedProductIdentifiers,

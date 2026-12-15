@@ -229,7 +229,13 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
         widget.roomId,
         myName: authController.nickname?.trim() ?? '',
       );
-      if (!mounted) return;
+      if (!mounted) {
+        // Left (back to the room) while the lock was being taken: it landed
+        // after the screen let go of it, so let go again. Otherwise friends
+        // would see "decorating" while this user is only in the room.
+        if (claim.ok) unawaited(TogetherEditingPresence.releaseLock(widget.roomId));
+        return;
+      }
       if (!claim.ok) {
         final name = claim.holderName.trim().isEmpty
             ? AppStrings.current.togetherFriendFallbackName
@@ -318,7 +324,12 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       widget.roomId,
       myName: authController.nickname?.trim() ?? '',
     );
-    if (!mounted || _closing) return;
+    if (!mounted || _closing) {
+      // A renewal still on its way when the screen closed would put the
+      // lock back after the release: release it again.
+      if (claim.ok) unawaited(TogetherEditingPresence.releaseLock(widget.roomId));
+      return;
+    }
     if (!claim.ok) {
       final name = claim.holderName.trim().isEmpty
           ? AppStrings.current.togetherFriendFallbackName

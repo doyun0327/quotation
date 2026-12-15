@@ -661,9 +661,14 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
           elevation: 0,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(Icons.chevron_left_rounded, size: 32),
-            color: const Color(0xFF2C3340),
             onPressed: () => Navigator.of(context).maybePop(),
+            style: IconButton.styleFrom(foregroundColor: accent),
+            icon: Icon(
+              Icons.chevron_left_rounded,
+              size: 30,
+              color: accent,
+              weight: 900,
+            ),
           ),
           title: Text(
             t.myCharacterEditTitle,
@@ -708,46 +713,51 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Center(
-                          child: AspectRatio(
-                            aspectRatio: 1,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
-                              child: LayoutBuilder(
-                                builder: (context, constraints) {
-                                  _box = constraints.biggest;
-                                  if (!_fitted) _fitToFigure();
-                                  return GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onScaleStart: _onScaleStart,
-                                    onScaleUpdate: _onScaleUpdate,
-                                    onScaleEnd: _onScaleEnd,
-                                    onTapUp: (d) {
-                                      _beginStroke(d.localPosition);
-                                      _endStroke();
-                                    },
-                                    child: Stack(
-                                      children: [
-                                        CustomPaint(
-                                          size: _box,
-                                          painter: _CanvasPainter(
-                                            image: _image,
-                                            scale: _scale,
-                                            offset: _offset,
-                                          ),
-                                        ),
-                                        Positioned(
-                                          top: 8,
-                                          right: 8,
-                                          child: _historyPill(),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
+                        child: Column(
+                          children: [
+                            // Undo · redo · reset sit above the canvas, right.
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 6, bottom: 8),
+                                child: _historyPill(),
                               ),
                             ),
-                          ),
+                            Expanded(
+                              child: Center(
+                                child: AspectRatio(
+                                  aspectRatio: 1,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: LayoutBuilder(
+                                      builder: (context, constraints) {
+                                        _box = constraints.biggest;
+                                        if (!_fitted) _fitToFigure();
+                                        return GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onScaleStart: _onScaleStart,
+                                          onScaleUpdate: _onScaleUpdate,
+                                          onScaleEnd: _onScaleEnd,
+                                          onTapUp: (d) {
+                                            _beginStroke(d.localPosition);
+                                            _endStroke();
+                                          },
+                                          child: CustomPaint(
+                                            size: _box,
+                                            painter: _CanvasPainter(
+                                              image: _image,
+                                              scale: _scale,
+                                              offset: _offset,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -769,7 +779,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
     );
   }
 
-  /// Undo · redo · start over — top-right of the hamster frame.
+  /// Undo · redo · start over — above the canvas, top-right.
   Widget _historyPill() {
     Widget button(IconData icon, VoidCallback? onTap) {
       return IconButton(

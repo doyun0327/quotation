@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:quotation/data/cloud_consent.dart';
 import 'package:quotation/data/invite_deep_link.dart';
 import 'package:quotation/l10n/app_strings.dart';
+import 'package:quotation/data/billing_controller.dart';
 import 'package:quotation/data/membership_controller.dart';
 import 'package:quotation/data/sunflower_seeds_controller.dart';
 
@@ -84,7 +85,9 @@ class MyCharacterController extends ChangeNotifier {
   final Set<String> _loading = {};
   List<MyCharacter> _mine = const [];
   List<MyCharacterJob> _jobs = const [];
-  int _monthlyUsed = 0;
+  /// Uses in the billing period stored on the quota doc ({period, used}).
+  int _periodUsed = 0;
+  String? _quotaPeriod;
   StreamSubscription<User?>? _authSub;
   final List<StreamSubscription<dynamic>> _subs = [];
 
@@ -99,11 +102,34 @@ class MyCharacterController extends ChangeNotifier {
 
   bool owns(String id) => _mine.any((c) => c.id == id);
 
-  /// Subscribers get one free generation a month (server counts in KST).
-  bool get monthlyFreeLeft =>
-      membershipController.isPremium && _monthlyUsed < 1;
+  /// Subscribers get one free generation per subscription renewal period.
+  bool get monthlyFreeLeft {
+    if (!membershipController.isPremium) return false;
+    final period = billingController.premiumPeriodKey;
+    final same = _samePeriod(_quotaPeriod, period);
+    if (period != null && same) {
+      return _periodUsed < 1;
+    }
+    // New period (or no quota yet) → free left. Legacy calendar docs have
+    // no [period] field; then [_periodUsed] is that month's count.
+    if (period != null && _quotaPeriod != null && !same) {
+      return true;
+    }
+    return _periodUsed < 1;
+  }
 
-  static String get _month {
+  /// The server keys the period by RevenueCat's REST date
+  /// ("2026-12-01T05:00:00Z"), the app by the SDK's, which may be written
+  /// differently ("...00.000Z"): compare the instants, not the text.
+  static bool _samePeriod(String? a, String? b) {
+    if (a == null || b == null) return false;
+    if (a == b) return true;
+    final da = DateTime.tryParse(a), db = DateTime.tryParse(b);
+    if (da == null || db == null) return false;
+    return da.toUtc().difference(db.toUtc()).inSeconds.abs() < 2;
+  }
+
+  static String get _legacyMonth {
     final kst = DateTime.now().toUtc().add(const Duration(hours: 9));
     return '${kst.year}-${kst.month.toString().padLeft(2, '0')}';
   }
@@ -204,8 +230,15 @@ class MyCharacterController extends ChangeNotifier {
     );
     _subs.add(
       _db.collection('myCharacterQuota').doc(uid).snapshots().listen((snap) {
-        _monthlyUsed =
-            ((snap.data() ?? const {})[_month] as num?)?.toInt() ?? 0;
+        final data = snap.data() ?? const <String, dynamic>{};
+        if (data.containsKey('period')) {
+          _quotaPeriod = data['period'] as String?;
+          _periodUsed = (data['used'] as num?)?.toInt() ?? 0;
+        } else {
+          // Pre-period docs: YYYY-MM counters in KST.
+          _quotaPeriod = null;
+          _periodUsed = (data[_legacyMonth] as num?)?.toInt() ?? 0;
+        }
         notifyListeners();
       }, onError: (e) => debugPrint('myCharacterQuota: $e')),
     );

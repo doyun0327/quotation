@@ -780,16 +780,16 @@ class AppStrings {
   String get myCharacterTitle =>
       _t('사진으로 내 햄찌 만들기', 'Make your hamster from a photo', '写真で自分のハムスターを作る');
   String get myCharacterMonthlyLeft =>
-      _t('이번 달 무료 생성 1회가 남았어요', 'You have 1 free creation this month', '今月の無料作成が1回残っています');
+      _t('이번 구독 기간 무료 생성 1회가 남았어요', '1 free creation left this billing period', '今回の課金期間の無料作成が1回残っています');
   String get myCharacterSeedsOnly => _t(
         '해씨 10개로 한 번 만들 수 있어요',
         'One creation costs 10 sunflower seeds',
         'ひまわりの種10個で1回作れます',
       );
   String get myCharacterMonthlyUsed => _t(
-        '이번 달 무료 생성은 사용했어요 · 해씨 10개로 더 만들 수 있어요',
-        'Free creation used this month · 10 seeds for another',
-        '今月の無料作成は使用済み · 種10個でもう1回作れます',
+        '이번 구독 기간 무료 생성은 사용했어요\n해씨 10개로 더 만들 수 있어요',
+        'Free creation used this billing period\n10 seeds for another',
+        '今回の課金期間の無料作成は使用済み\n種10個でもう1回作れます',
       );
   String get myCharacterMake => _t('사진으로 만들기', 'From a photo', '写真から作る');
   String get myCharacterRetry => _t('다시 만들기', 'Try again', 'もう一度作る');
@@ -850,9 +850,9 @@ class AppStrings {
   String get myCharacterConsentAgree => _t('동의하고 계속', 'Agree and continue', '同意して続ける');
   String get myCharacterConsentCancel => _t('취소', 'Cancel', 'キャンセル');
   String get myCharacterUseMonthly => _t(
-        '이번 달 무료 생성 1회를 사용해 내 햄찌를 만들까요?',
-        'Use this month\'s free creation?',
-        '今月の無料作成1回を使いますか？',
+        '이번 구독 기간 무료 생성 1회를 사용해 내 햄찌를 만들까요?',
+        'Use this billing period\'s free creation?',
+        '今回の課金期間の無料作成1回を使いますか？',
       );
   String myCharacterUseSeeds(int balance) => _t(
         '해씨 10개를 사용해 내 햄찌를 만들까요? (보유 $balance개)',
@@ -866,9 +866,9 @@ class AppStrings {
       );
   String get myCharacterConfirm => _t('만들기', 'Make', '作る');
   String get myCharacterSubscribeHint => _t(
-        '구독하면 매달 1번 무료로 만들 수 있어요!',
-        'Subscribers make one free every month!',
-        '登録すると毎月1回無料で作れます！',
+        '구독하면 갱신마다 1번 무료로 만들 수 있어요!',
+        'Subscribers get one free creation each renewal!',
+        '登録すると更新ごとに1回無料で作れます！',
       );
   String get myCharacterBuySeeds => _t('해씨 충전하기', 'Get sunflower seeds', '種をチャージ');
   String get myCharacterNeedLogin => _t(
@@ -890,7 +890,7 @@ class AppStrings {
   String get myCharacterCropCancel => _t('취소', 'Cancel', 'キャンセル');
   String get myCharacterCropDone => _t('확인', 'OK', 'OK');
   String myCharacterRejected(String reason) => switch (reason) {
-        'monthly_used' => _t('이번 달 무료 생성은 이미 사용했어요.', 'This month\'s free creation is already used.', '今月の無料作成はすでに使用済みです。'),
+        'monthly_used' => _t('이번 구독 기간 무료 생성은 이미 사용했어요.', 'This billing period\'s free creation is already used.', '今回の課金期間の無料作成はすでに使用済みです。'),
         'not_subscribed' => _t('구독 중이 아니라 무료 생성을 쓸 수 없어요.', 'Free creation is for subscribers.', '無料作成はサブスク会員向けです。'),
         'busy' => _t('이미 만들고 있는 햄찌가 있어요. 완성된 뒤에 다시 해 주세요.', "A hamster is already being made. Try again when it's done.", 'すでに作成中のハムスターがあります。完成してからもう一度お試しください。'),
         'not_enough_seeds' => _t('해씨가 부족해 만들지 못했어요.', 'Not enough seeds, so it wasn\'t made.', '種が足りず作成できませんでした。'),
@@ -1452,8 +1452,8 @@ class AppStrings {
     _t('기본 캐릭터 전체 해제', 'Unlock all standard characters', '基本キャラクターをすべて解放'),
     _t('위젯 꾸미기 전체 기능', 'Every widget decorating feature', 'ウィジェット装飾の全機能'),
     _t('배너 광고 제거', 'No banner ads', 'バナー広告なし'),
-    // functions_ai: one free photo character a month (KST month).
-    _t('내 햄찌 생성권 매달 1회', 'Make your own hamster once a month', 'マイハムスター作成 毎月1回'),
+    // functions_ai: one free photo character per subscription renewal.
+    _t('내 햄찌 생성권 구독 갱신마다 1회', 'One hamster creation each subscription renewal', 'マイハムスター作成 更新ごとに1回'),
   ];
   String subscriptionPriceLine(String price) =>
       _t('월 $price', '$price / month', '月額 $price');
