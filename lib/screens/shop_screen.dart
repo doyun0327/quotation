@@ -230,19 +230,22 @@ class _ShopScreenState extends State<ShopScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    forCharacter == null
-                        ? t.sunflowerSeedsNoSubscription
-                        : t.shopSeedsOpenHint(
-                            SunflowerSeedsController.costPerCharacter,
-                          ),
-                    style: AppTheme.body.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
+                  if (forCharacter != null ||
+                      !membershipController.isPremium) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      forCharacter == null
+                          ? t.sunflowerSeedsNoSubscription
+                          : t.shopSeedsOpenHint(
+                              SunflowerSeedsController.costPerCharacter,
+                            ),
+                      style: AppTheme.body.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                      ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: 16),
                   for (final pack in SunflowerSeedPack.all) ...[
                     _SeedPackTile(
@@ -255,7 +258,9 @@ class _ShopScreenState extends State<ShopScreen> {
                     ),
                     const SizedBox(height: 10),
                   ],
-                  if (forCharacter != null && forCharacter.pack == null)
+                  if (forCharacter != null &&
+                      forCharacter.pack == null &&
+                      !membershipController.isPremium)
                     _PremiumLine(
                       onTap: () => Navigator.pop(context, 'premium'),
                     ),

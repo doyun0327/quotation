@@ -865,9 +865,9 @@ class AppStrings {
         '種10個を使ってハムスターを作りますか？（所持 $balance個）',
       );
   String get myCharacterNotEnoughSeeds => _t(
-        '해씨가 부족해요. 내 햄찌를 만들려면 해씨 10개가 필요해요.',
-        'Not enough seeds. You need 10 to make your hamster.',
-        '種が足りません。ハムスターを作るには種が10個必要です。',
+        '해씨가 부족해요\n내 햄찌를 만들려면 해씨 10개가 필요해요.',
+        'Not enough seeds\nYou need 10 to make your hamster.',
+        '種が足りません\nハムスターを作るには種が10個必要です。',
       );
   String get myCharacterConfirm => _t('만들기', 'Make', '作る');
   String get myCharacterSubscribeHint => _t(
