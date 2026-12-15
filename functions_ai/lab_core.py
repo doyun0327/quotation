@@ -100,9 +100,10 @@ def _skin(c):
     return c[3] and c[0] > 215 and _lum(c) > 175 and c[0] >= c[2]
 
 
-# Face props (glasses, sunglasses): this band over the eyes is unlocked for
-# the model; afterwards only the new frame/lens pixels stay (see post_one).
-GLASSES_BAND = (52, 63, 106, 79)  # x0, y0, x1, y1 on the 160 grid
+# Face props (glasses, sunglasses): unlocked for the model; afterwards the
+# full frame (rims + bridge + lower edges) stays — see glasses_frame / post_one.
+# Wider/taller than the old eye-only strip so lower rims and temples are not cut.
+GLASSES_BAND = (48, 60, 110, 88)  # x0, y0, x1, y1 on the 160 grid
 
 
 def in_glasses_band(x, y):
@@ -540,9 +541,11 @@ RUNWARE_MASK = {
 
 FACE_PROPS_PROMPT = (
     '\n\nFace accessories: if the person in image 2 wears glasses or sunglasses, '
-    'draw them on the character over the unchanged eyes: same frame shape, '
-    'thickness and color, as clean 1-pixel lines; clear lenses so the eyes stay '
-    'fully visible (tinted only for sunglasses). Do not move or redraw the eyes.'
+    'draw the COMPLETE glasses on the character over the unchanged eyes: full left '
+    'and right rims including the lower edges under the eyes, a continuous nose '
+    'bridge, same frame shape, thickness and color, as clean pixel lines; clear '
+    'lenses so the eyes stay fully visible (tinted only for sunglasses). Do not '
+    'crop the bottoms or omit the bridge. Do not move or redraw the eyes.'
 )
 
 
@@ -1083,22 +1086,21 @@ def _blush(c):
 
 
 def glasses_frame(grid, base):
-    """The glasses as the model drew them: in the eye band, the connected
-    non-skin shape that crosses the bridge between the eyes. The model's own
-    eyes (separate shapes inside the lenses) are left out, so our original
-    eyes show through."""
+    """Full glasses in the eye band: left rim, right rim, bridge and lower
+    edges kept as one piece. Spanning shapes are kept; if the bridge is
+    missing but both eye rims are present, both rims are kept (bridge can
+    be patched by paint_glasses_bridge). Separate blobs inside the lenses
+    (model-drawn eyes) stay out so base eyes show through."""
     gp = grid.load()
     x0, y0, x1, y1 = GLASSES_BAND
 
     def ink(x, y):
         c = gp[x, y]
-        return c[3] and not _skin(c) and not _blush(c) and _lum(c) < 200
+        return c[3] and not _skin(c) and not _blush(c) and _lum(c) < 210
 
     cells = {(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1) if ink(x, y)}
-    # Bridge: the columns between the eyes.
-    bridge = {(x, y) for (x, y) in cells if 76 <= x <= 82}
-    seen, keep = set(), set()
-    for start in bridge:
+    seen, comps = set(), []
+    for start in cells:
         if start in seen:
             continue
         comp, stack = set(), [start]
@@ -1110,13 +1112,66 @@ def glasses_frame(grid, base):
             comp.add(p)
             x, y = p
             stack += [(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+        if len(comp) >= 6:
+            comps.append(comp)
+
+    keep, lefts, rights = set(), [], []
+    for comp in comps:
         xs = [p[0] for p in comp]
-        # A frame spans both eyes; a lone pixel or the nose does not.
-        if max(xs) - min(xs) >= 14:
+        lo, hi = min(xs), max(xs)
+        cx = sum(xs) / len(xs)
+        # One connected frame across both eyes (rims + bridge / lower bar).
+        if lo <= 72 and hi >= 86 and hi - lo >= 16:
             keep |= comp
-    # Whole frame, thick rims included. Our own eyes are put back on top of
-    # it afterwards (post_one skips dark base-eye cells).
+        elif cx < 78 and hi - lo >= 4 and len(comp) >= 10:
+            lefts.append(comp)
+        elif cx > 80 and hi - lo >= 4 and len(comp) >= 10:
+            rights.append(comp)
+    # Bridge missing: still keep both eye rims as the full glasses pair.
+    if lefts and rights:
+        for comp in lefts + rights:
+            keep |= comp
     return keep
+
+
+def paint_glasses_bridge(grid, frame):
+    """If left and right rims exist but the nose bridge is a gap, draw a
+    short bridge from nearby rim colour. Returns cells that were painted
+    (also meant to be treated as frame over the locked face)."""
+    if not frame:
+        return set()
+    gp = grid.load()
+    x0, y0, x1, y1 = GLASSES_BAND
+    left = [p for p in frame if p[0] <= 74]
+    right = [p for p in frame if p[0] >= 84]
+    if not left or not right:
+        return set()
+    # Rows where both rims have ink — typical bridge height.
+    left_rows = {y for (_, y) in left}
+    right_rows = {y for (_, y) in right}
+    rows = sorted(left_rows & right_rows)
+    if not rows:
+        # Nearby rows: allow ±1 so a slight vertical mismatch still bridges.
+        rows = sorted(r for r in left_rows if any(abs(r - rr) <= 1 for rr in right_rows))
+    if not rows:
+        return set()
+    # Prefer the middle of the overlapping band (bridge sits between the eyes).
+    mid = rows[len(rows) // 2]
+    bridge_rows = [r for r in range(mid - 1, mid + 2) if y0 <= r <= y1]
+    colours = [gp[x, y] for (x, y) in frame if _lum(gp[x, y]) < 180]
+    if not colours:
+        return set()
+    fill = tuple(int(statistics.median(c[i] for c in colours)) for i in range(3)) + (255,)
+    painted = set()
+    for y in bridge_rows:
+        for x in range(75, 84):
+            c = gp[x, y]
+            # Empty or face-skin gap only — do not overwrite an existing rim.
+            if c[3] and not _skin(c) and not _blush(c) and _lum(c) < 210:
+                continue
+            gp[x, y] = fill
+            painted.add((x, y))
+    return painted
 
 
 FOREHEAD_ROWS = (50, FACE_ROWS[0])  # between the hairline and the face lock
@@ -1274,12 +1329,14 @@ def post_one(raw_path, base, keep, outline, face_props=False):
     gp, bp, kp = grid.load(), base.load(), keep.load()
     fy0 = FACE_ROWS[0]
     frame = glasses_frame(grid, base) if face_props else set()
+    if face_props and frame:
+        frame |= paint_glasses_bridge(grid, frame)
     for y in range(GRID):
         for x in range(GRID):
             if not kp[x, y]:
                 continue
             if (x, y) in frame and not (bp[x, y][3] and _lum(bp[x, y]) < 90):
-                continue                              # glasses frame over the face
+                continue                              # full glasses frame over the face
             gp[x, y] = bp[x, y]
     remove_ghost_ears(grid, base, keep)
     fix_forehead(grid, base, keep)
@@ -1455,8 +1512,9 @@ def style_count():
 
 
 def glasses_on_grid(src, photo, model=FLUX):
-    """Puts the photo's glasses on a finished grid (FLUX, eye band only).
-    Returns (grid, cost USD)."""
+    """Puts the photo's glasses on a finished grid (FLUX, full glasses band).
+    Keeps the whole frame (rims + bridge + lower edges), patches a missing
+    bridge, then puts base eye pixels back on top. Returns (grid, cost USD)."""
     canvas = on_white(grid_to_canvas(src))
     mask = Image.new('L', (CANVAS, CANVAS), 0)
     gx0, gy0, gx1, gy1 = GLASSES_BAND
@@ -1473,6 +1531,17 @@ def glasses_on_grid(src, photo, model=FLUX):
             if not g[3] or _skin(g) or _blush(g) or _lum(g) > 235:
                 continue
             rp[x, y] = g
+    # Treat the pasted ink as a full frame; fill a gap at the nose if needed.
+    frame = glasses_frame(result, src)
+    if frame:
+        paint_glasses_bridge(result, frame)
+    # Base eyes (dark) stay on top of clear lenses.
+    bp = src.load()
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            b = bp[x, y]
+            if b[3] and _lum(b) < 90:
+                rp[x, y] = b
     return result, cost
 
 
@@ -1597,13 +1666,14 @@ def photo_input_image(img):
 # ------------------------------------------------- glasses-only FLUX pass
 GLASSES_PROMPT = (
     'Image 1 is a finished pixel-art chibi character. Image 2 is a photo of a '
-    'person wearing glasses. Add ONLY the glasses from image 2 onto the character '
-    'in image 1: same frame shape, rim thickness and color, drawn as clean pixel '
-    'lines that sit around the character\'s existing eyes, with a small bridge '
-    'between them and short temples towards the sides of the head. Clear lenses: '
-    'the eyes stay exactly as they are and fully visible. Change nothing else: same '
-    'face, eyes, hair, ears, clothes, colors, pixel size, outlines and background. '
-    'No anti-aliasing, no blur.'
+    'person wearing glasses. Add ONLY the complete glasses from image 2 onto the '
+    'character in image 1: full left and right rims (including the lower edges under '
+    'the eyes), a continuous nose bridge between the lenses, rim thickness and color '
+    'matching the photo, drawn as clean pixel lines around the character\'s existing '
+    'eyes, with short temples towards the sides of the head. Do not crop or omit the '
+    'bottom of the frames or the bridge. Clear lenses: the eyes stay exactly as they '
+    'are and fully visible. Change nothing else: same face, eyes, hair, ears, clothes, '
+    'colors, pixel size, outlines and background. No anti-aliasing, no blur.'
 )
 
 

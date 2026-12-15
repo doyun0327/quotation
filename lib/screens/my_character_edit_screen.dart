@@ -10,6 +10,7 @@ import 'package:quotation/l10n/app_strings.dart';
 import 'package:quotation/theme/app_colors.dart';
 import 'package:quotation/theme/app_palette.dart';
 import 'package:quotation/theme/app_theme.dart';
+import 'package:quotation/widgets/color_palette_sheet.dart';
 
 enum _Tool { pen, eraser, picker }
 
@@ -51,18 +52,6 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
   /// Brush side length in cells (1×1, 2×2, or 3×3).
   int _penSize = 1;
   int _eraserSize = 1;
-  static const _brushSizes = <int>[1, 2, 3];
-
-  /// Fixed rainbow strip on the editor (red → violet).
-  static const _quickColors = <Color>[
-    Color(0xFFE53935), // 빨
-    Color(0xFFFB8C00), // 주
-    Color(0xFFFDD835), // 노
-    Color(0xFF43A047), // 초
-    Color(0xFF1E88E5), // 파
-    Color(0xFF3949AB), // 남
-    Color(0xFF8E24AA), // 보
-  ];
 
   final List<Uint8List> _undo = [];
   final List<Uint8List> _redo = [];
@@ -587,19 +576,6 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
                 top: false,
                 child: Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                      child: Text(
-                        t.myCharacterEditHint,
-                        textAlign: TextAlign.center,
-                        style: AppTheme.body.copyWith(
-                          fontSize: 12,
-                          height: 1.4,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.muted,
-                        ),
-                      ),
-                    ),
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -621,13 +597,22 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
                                       _beginStroke(d.localPosition);
                                       _endStroke();
                                     },
-                                    child: CustomPaint(
-                                      size: _box,
-                                      painter: _CanvasPainter(
-                                        image: _image,
-                                        scale: _scale,
-                                        offset: _offset,
-                                      ),
+                                    child: Stack(
+                                      children: [
+                                        CustomPaint(
+                                          size: _box,
+                                          painter: _CanvasPainter(
+                                            image: _image,
+                                            scale: _scale,
+                                            offset: _offset,
+                                          ),
+                                        ),
+                                        Positioned(
+                                          top: 8,
+                                          right: 8,
+                                          child: _historyPill(),
+                                        ),
+                                      ],
                                     ),
                                   );
                                 },
@@ -637,29 +622,17 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    _toolRow(t, accent),
-                    if (_tool == _Tool.pen) ...[
-                      const SizedBox(height: 8),
-                      _brushSizeRow(
-                        label: t.myCharacterEditPenSize,
-                        selected: _penSize,
-                        accent: accent,
-                        onSelect: (size) => setState(() => _penSize = size),
-                      ),
-                    ],
-                    if (_tool == _Tool.eraser) ...[
-                      const SizedBox(height: 8),
-                      _brushSizeRow(
-                        label: t.myCharacterEditEraserSize,
-                        selected: _eraserSize,
-                        accent: accent,
-                        onSelect: (size) => setState(() => _eraserSize = size),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    _paletteRow(accent),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
+                    _cleanToolbar(accent),
+                    // Same height for every tool so nothing jumps.
+                    Visibility(
+                      visible: _tool != _Tool.picker,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: _sizeSlider(accent),
+                    ),
+                    const SizedBox(height: 6),
                   ],
                 ),
               ),
@@ -667,81 +640,158 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
     );
   }
 
-  Widget _toolRow(AppStrings t, Color accent) {
-    Widget tool(_Tool which, IconData icon, String label) {
-      final on = _tool == which;
-      return _ToolButton(
-        icon: icon,
-        label: label,
-        active: on,
-        accent: accent,
-        onTap: () => setState(() => _tool = which),
+  /// Undo · redo · start over, small and quiet on the canvas corner.
+  Widget _historyPill() {
+    Widget button(IconData icon, VoidCallback? onTap) {
+      return IconButton(
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+        onPressed: onTap,
+        icon: Icon(
+          icon,
+          size: 19,
+          color: onTap == null
+              ? const Color(0xFFC5CCD8)
+              : const Color(0xFF2C3340),
+        ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          tool(
-            _Tool.eraser,
-            Icons.cleaning_services_rounded,
-            t.myCharacterEditEraser,
-          ),
-          tool(_Tool.picker, Icons.colorize_rounded, t.myCharacterEditPicker),
-          _ToolButton(
-            icon: Icons.undo_rounded,
-            label: t.myCharacterEditUndo,
-            accent: accent,
-            onTap: _undo.isEmpty ? null : _undoStep,
-          ),
-          _ToolButton(
-            icon: Icons.redo_rounded,
-            label: t.myCharacterEditRedo,
-            accent: accent,
-            onTap: _redo.isEmpty ? null : _redoStep,
-          ),
-          _ToolButton(
-            icon: Icons.restart_alt_rounded,
-            label: t.myCharacterEditReset,
-            accent: accent,
-            onTap: _dirty ? _reset : null,
-          ),
-        ],
+    return Material(
+      color: Colors.white.withValues(alpha: 0.9),
+      borderRadius: BorderRadius.circular(99),
+      elevation: 1,
+      shadowColor: Colors.black.withValues(alpha: 0.15),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            button(Icons.undo_rounded, _undo.isEmpty ? null : _undoStep),
+            button(Icons.redo_rounded, _redo.isEmpty ? null : _redoStep),
+            button(Icons.restart_alt_rounded, _dirty ? _reset : null),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _brushSizeRow({
-    required String label,
-    required int selected,
-    required Color accent,
-    required ValueChanged<int> onSelect,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          Text(
-            label,
-            style: AppTheme.body.copyWith(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: AppColors.muted,
+  /// Four tools only: palette (shows the current colour) · pen · eraser · picker.
+  Widget _cleanToolbar(Color accent) {
+    final chipBg = accent.withValues(alpha: 0.22);
+    Widget chip({
+      required Widget child,
+      required bool active,
+      required VoidCallback onTap,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Material(
+          color: active ? Colors.white : chipBg,
+          borderRadius: BorderRadius.circular(14),
+          elevation: active ? 1 : 0,
+          shadowColor: Colors.black.withValues(alpha: 0.12),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              width: 54,
+              height: 50,
+              child: Center(child: child),
             ),
           ),
-          const SizedBox(width: 10),
-          for (final size in _brushSizes) ...[
-            _BrushSizeChip(
-              size: size,
-              selected: selected == size,
-              accent: accent,
-              onTap: () => onSelect(size),
-            ),
-            const SizedBox(width: 8),
-          ],
-        ],
+        ),
+      );
+    }
+
+    Color iconColor(bool active) =>
+        active ? const Color(0xFF2C3340) : Colors.white;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        chip(
+          active: false,
+          onTap: () => _openPaletteBoard(accent),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const RainbowPaletteButton(size: 28),
+              Container(
+                width: 13,
+                height: 13,
+                clipBehavior: Clip.hardEdge,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _isClearColor ? Colors.white : _color,
+                ),
+                child: _isClearColor
+                    ? CustomPaint(painter: _MiniChecker())
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        chip(
+          active: _tool == _Tool.pen,
+          onTap: () => setState(() => _tool = _Tool.pen),
+          child: Icon(
+            Icons.brush_rounded,
+            size: 22,
+            color: iconColor(_tool == _Tool.pen),
+          ),
+        ),
+        chip(
+          active: _tool == _Tool.eraser,
+          onTap: () => setState(() => _tool = _Tool.eraser),
+          child: Icon(
+            Icons.cleaning_services_rounded,
+            size: 22,
+            color: iconColor(_tool == _Tool.eraser),
+          ),
+        ),
+        chip(
+          active: _tool == _Tool.picker,
+          onTap: () => setState(() => _tool = _Tool.picker),
+          child: Icon(
+            Icons.colorize_rounded,
+            size: 22,
+            color: iconColor(_tool == _Tool.picker),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sizeSlider(Color accent) {
+    final size = _tool == _Tool.eraser ? _eraserSize : _penSize;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      child: SliderTheme(
+        data: SliderThemeData(
+          trackHeight: 4,
+          activeTrackColor: accent.withValues(alpha: 0.55),
+          inactiveTrackColor: accent.withValues(alpha: 0.18),
+          thumbColor: Colors.white,
+          overlayColor: accent.withValues(alpha: 0.12),
+          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+        ),
+        child: Slider(
+          value: size.toDouble(),
+          min: 1,
+          max: 3,
+          divisions: 2,
+          onChanged: (v) {
+            setState(() {
+              if (_tool == _Tool.eraser) {
+                _eraserSize = v.round();
+              } else {
+                _penSize = v.round();
+              }
+            });
+          },
+        ),
       ),
     );
   }
@@ -754,493 +804,32 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen> {
   }
 
   Future<void> _openPaletteBoard(Color accent) async {
-    final picked = await showModalBottomSheet<Color>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: const Color(0xFFF3F7FD),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
-      ),
-      builder: (context) {
-        return _PixelPaletteSheet(
-          initial: _color,
-          accent: accent,
-        );
+    final t = AppStrings.current;
+    await showColorPaletteSheet(
+      context,
+      initialArgb: _isClearColor ? 0x00000000 : _color.toARGB32(),
+      allowTransparent: true,
+      title: t.myCharacterEditPalette,
+      // Many preset rows; each tap applies and stays open to try more.
+      onChanged: (picked) {
+        if (!mounted) return;
+        _pickColor(Color(picked));
       },
     );
-    if (picked != null && mounted) _pickColor(picked);
-  }
-
-  Widget _paletteRow(Color accent) {
-    final t = AppStrings.current;
-    final painting = _tool != _Tool.eraser;
-    final clear = _isClearColor;
-    final inQuick =
-        !clear && _quickColors.any((c) => c.toARGB32() == _color.toARGB32());
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          // Always shows the active paint colour (incl. eyedropper / clear).
-          SizedBox(
-            width: 44,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  height: 36,
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: painting ? accent : const Color(0xFF2C3340),
-                      width: painting ? 3 : 1,
-                    ),
-                  ),
-                  clipBehavior: Clip.hardEdge,
-                  child: clear
-                      ? const _CheckerboardFill()
-                      : ColoredBox(color: _color),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  clear
-                      ? t.myCharacterEditClear
-                      : t.myCharacterEditCurrentColor,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.body.copyWith(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          for (final c in _quickColors) ...[
-            Expanded(
-              child: _PixelSwatch(
-                color: c,
-                selected: painting && !clear && c.toARGB32() == _color.toARGB32(),
-                accent: accent,
-                onTap: () => _pickColor(c),
-              ),
-            ),
-            const SizedBox(width: 4),
-          ],
-          Expanded(
-            child: _ClearSwatch(
-              selected: painting && clear,
-              accent: accent,
-              onTap: () => _pickColor(const Color(0x00000000)),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Material(
-              color: Colors.white,
-              child: InkWell(
-                onTap: () => _openPaletteBoard(accent),
-                child: Container(
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: accent,
-                      width: painting && !inQuick && !clear ? 3 : 2,
-                    ),
-                  ),
-                  child: Text(
-                    t.myCharacterEditPalette,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.body.copyWith(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      color: accent,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
-class _BrushSizeChip extends StatelessWidget {
-  const _BrushSizeChip({
-    required this.size,
-    required this.selected,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final int size;
-  final bool selected;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final box = 10.0 + size * 4;
-    return Material(
-      color: selected ? accent : Colors.white,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          width: 40,
-          height: 36,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: selected ? accent : const Color(0xFF2C3340),
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: Container(
-            width: box,
-            height: box,
-            color: selected ? Colors.white : const Color(0xFF2C3340),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PixelSwatch extends StatelessWidget {
-  const _PixelSwatch({
-    required this.color,
-    required this.selected,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final Color color;
-  final bool selected;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: color,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: 36,
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: selected ? accent : const Color(0xFF2C3340),
-              width: selected ? 3 : 1,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ClearSwatch extends StatelessWidget {
-  const _ClearSwatch({
-    required this.selected,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final bool selected;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: 36,
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: selected ? accent : const Color(0xFF2C3340),
-              width: selected ? 3 : 1,
-            ),
-          ),
-          clipBehavior: Clip.hardEdge,
-          child: const _CheckerboardFill(),
-        ),
-      ),
-    );
-  }
-}
-
-class _CheckerboardFill extends StatelessWidget {
-  const _CheckerboardFill();
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _CheckerboardPainter(),
-      child: const SizedBox.expand(),
-    );
-  }
-}
-
-class _CheckerboardPainter extends CustomPainter {
+class _MiniChecker extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    const a = Color(0xFFE8ECF2);
-    const b = Color(0xFFB8C0CC);
-    const step = 6.0;
-    final paint = Paint();
-    for (var y = 0.0; y < size.height; y += step) {
-      for (var x = 0.0; x < size.width; x += step) {
-        final dark = ((x / step).floor() + (y / step).floor()).isOdd;
-        paint.color = dark ? b : a;
-        canvas.drawRect(Rect.fromLTWH(x, y, step, step), paint);
-      }
-    }
+    final half = size.width / 2;
+    final dark = Paint()..color = const Color(0xFFB8C0CC);
+    canvas.drawRect(Rect.fromLTWH(0, 0, half, half), dark);
+    canvas.drawRect(Rect.fromLTWH(half, half, half, half), dark);
   }
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// Bottom sheet: a pixel colour wheel (every hue) plus optional colours
-/// taken from the picture.
-class _PixelPaletteSheet extends StatelessWidget {
-  const _PixelPaletteSheet({
-    required this.initial,
-    required this.accent,
-  });
-
-  final Color initial;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppStrings.current;
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 12 + bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            t.myCharacterEditPalette,
-            style: AppTheme.body.copyWith(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              color: accent,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Center(
-            child: _PixelColorWheel(
-              color: initial,
-              size: 260,
-              // One tap picks the colour and closes the sheet.
-              onChanged: (c) => Navigator.pop(context, c),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// HSV colour wheel drawn as a coarse pixel grid (no smooth gradient).
-class _PixelColorWheel extends StatelessWidget {
-  const _PixelColorWheel({
-    required this.color,
-    required this.size,
-    required this.onChanged,
-  });
-
-  final Color color;
-  final double size;
-  final ValueChanged<Color> onChanged;
-
-  /// How many cells across the diameter — chunky pixel look.
-  static const int cells = 28;
-
-  static Color colorAt(int cx, int cy) {
-    final mid = (cells - 1) / 2.0;
-    final dx = cx - mid;
-    final dy = cy - mid;
-    final r = math.sqrt(dx * dx + dy * dy) / (mid + 0.001);
-    if (r > 1.02) return const Color(0x00000000);
-    final sat = r.clamp(0.0, 1.0);
-    // 0 at the top (+y down in screens): match a normal wheel (red on top-right).
-    var hue = (math.atan2(dx, -dy) * 180 / math.pi) % 360;
-    if (hue < 0) hue += 360;
-    return HSVColor.fromAHSV(1, hue, sat, 1).toColor();
-  }
-
-  void _pick(Offset local) {
-    final cell = size / cells;
-    final cx = (local.dx / cell).floor().clamp(0, cells - 1);
-    final cy = (local.dy / cell).floor().clamp(0, cells - 1);
-    final mid = (cells - 1) / 2.0;
-    final dx = cx - mid;
-    final dy = cy - mid;
-    if (math.sqrt(dx * dx + dy * dy) > mid + 0.6) return;
-    onChanged(colorAt(cx, cy));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hsv = HSVColor.fromColor(color);
-    return GestureDetector(
-      // Tap (or first touch) picks; no drag-preview — the sheet closes at once.
-      onTapDown: (d) => _pick(d.localPosition),
-      child: CustomPaint(
-        size: Size.square(size),
-        painter: _PixelWheelPainter(
-          cells: cells,
-          selected: color,
-          selectedHue: hsv.hue,
-          selectedSat: hsv.saturation,
-        ),
-      ),
-    );
-  }
-}
-
-class _PixelWheelPainter extends CustomPainter {
-  _PixelWheelPainter({
-    required this.cells,
-    required this.selected,
-    required this.selectedHue,
-    required this.selectedSat,
-  });
-
-  final int cells;
-  final Color selected;
-  final double selectedHue;
-  final double selectedSat;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cell = size.shortestSide / cells;
-    final mid = (cells - 1) / 2.0;
-    final paint = Paint()..isAntiAlias = false;
-    for (var y = 0; y < cells; y++) {
-      for (var x = 0; x < cells; x++) {
-        final dx = x - mid;
-        final dy = y - mid;
-        final r = math.sqrt(dx * dx + dy * dy) / (mid + 0.001);
-        if (r > 1.02) continue;
-        paint.color = _PixelColorWheel.colorAt(x, y);
-        canvas.drawRect(
-          Rect.fromLTWH(x * cell, y * cell, cell + 0.5, cell + 0.5),
-          paint,
-        );
-      }
-    }
-
-    // White rim around the wheel.
-    final radius = (mid + 0.55) * cell;
-    final center = Offset(size.width / 2, size.height / 2);
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..isAntiAlias = false,
-    );
-
-    // Centre preview of the chosen colour.
-    final previewR = size.shortestSide * 0.16;
-    canvas.drawCircle(center, previewR + 3, Paint()..color = Colors.white);
-    canvas.drawCircle(center, previewR, Paint()..color = selected);
-
-    // Marker on the wheel for the current hue/sat.
-    final markerR = selectedSat.clamp(0.0, 1.0) * mid * cell;
-    final rad = selectedHue * math.pi / 180;
-    final marker = Offset(
-      center.dx + markerR * math.sin(rad),
-      center.dy - markerR * math.cos(rad),
-    );
-    canvas.drawCircle(marker, cell * 0.85, Paint()..color = Colors.white);
-    canvas.drawCircle(
-      marker,
-      cell * 0.55,
-      Paint()
-        ..color = selected
-        ..style = PaintingStyle.fill,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _PixelWheelPainter old) =>
-      old.selected != selected ||
-      old.selectedHue != selectedHue ||
-      old.selectedSat != selectedSat;
-}
-
-class _ToolButton extends StatelessWidget {
-  const _ToolButton({
-    required this.icon,
-    required this.label,
-    required this.accent,
-    required this.onTap,
-    this.active = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color accent;
-  final VoidCallback? onTap;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    final color = active
-        ? Colors.white
-        : enabled
-        ? accent
-        : AppColors.muted.withValues(alpha: 0.5);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        width: 54,
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        decoration: BoxDecoration(
-          color: active ? accent : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 20, color: color),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: AppTheme.body.copyWith(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _CanvasPainter extends CustomPainter {

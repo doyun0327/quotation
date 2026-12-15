@@ -795,11 +795,6 @@ class AppStrings {
   String get myCharacterRetry => _t('다시 만들기', 'Try again', 'もう一度作る');
   String get myCharacterEditTitle =>
       _t('내 햄찌 수정', 'Edit my hamster', 'ハムスターを編集');
-  String get myCharacterEditHint => _t(
-        '한 손가락으로 칠하고, 두 손가락으로 확대·이동해요. 얼굴, 귀와 키는 바꿀 수 없어요.',
-        'Paint with one finger; pinch or drag with two to zoom and move. The face, ears and height stay as they are.',
-        '1本指で塗って、2本指で拡大・移動します。顔、耳、身長は変えられません。',
-      );
   String get myCharacterEditEraser => _t('지우개', 'Eraser', '消しゴム');
   String get myCharacterEditPicker => _t('색 고르기', 'Pick color', '色を取る');
   String get myCharacterEditPalette => _t('팔레트', 'Palette', 'パレット');
