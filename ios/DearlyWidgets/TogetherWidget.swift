@@ -16,6 +16,8 @@ struct TogetherRoom {
   let useGlass: Bool
   /// Pastel themes: base color (hex) shown when no home screenshot is registered.
   var tint: String = ""
+  /// Polaroid theme: the widget draws its grey frame along its own corner.
+  var framed: Bool = false
 
   static func all() -> [TogetherRoom] {
     guard let data = DearlyWidgetStore.string("ddayRoomIndex").data(using: .utf8),
@@ -36,7 +38,8 @@ struct TogetherRoom {
         imageKey: imageKey,
         specKey: row["specKey"] as? String ?? "",
         useGlass: glass,
-        tint: row["tint"] as? String ?? ""
+        tint: row["tint"] as? String ?? "",
+        framed: (row["frame"] as? String) == "1"
       )
     }
   }
@@ -374,6 +377,10 @@ struct TogetherProvider: AppIntentTimelineProvider {
 struct TogetherWidgetView: View {
   var entry: TogetherEntry
 
+  static func framed(roomId: String) -> Bool {
+    !roomId.isEmpty && TogetherRoom.all().contains { $0.id == roomId && $0.framed }
+  }
+
   var body: some View {
     // The registered home photo is the base layer under every theme: the
     // pastel themes are mostly see-through decorations drawn on top of it.
@@ -432,6 +439,16 @@ struct TogetherWidgetView: View {
             .scaledToFill()
             .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
             .clipped()
+        }
+        // Polaroid frame on the widget's real corner (ContainerRelativeShape),
+        // so it is the same band as in the app's decorate preview on every
+        // iPhone, never cut by the rounding.
+        if Self.framed(roomId: entry.roomId) {
+          ContainerRelativeShape()
+            .strokeBorder(
+              Color(red: 207 / 255, green: 198 / 255, blue: 191 / 255),
+              lineWidth: geo.size.width * 10 / 1100)
+            .allowsHitTesting(false)
         }
       }
       .frame(width: geo.size.width, height: geo.size.height)

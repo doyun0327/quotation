@@ -270,7 +270,8 @@ class _RoomOffsets {
     this.textScale = 100,
     this.bgColor = 0xFFFFF3E8,
     this.bgOpacity = 100,
-    this.bgTheme = 'widget_background',
+    // New rooms start on the polaroid (free, opaque on iPhone too).
+    this.bgTheme = 'pastel_11',
     this.textColor = 0xFFF26B8A,
     this.textFont = '',
     this.shape = 'square',

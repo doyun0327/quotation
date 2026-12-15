@@ -803,6 +803,25 @@ class AppStrings {
   String get myCharacterEditEraser => _t('지우개', 'Eraser', '消しゴム');
   String get myCharacterEditPicker => _t('색 고르기', 'Pick color', '色を取る');
   String get myCharacterEditPalette => _t('팔레트', 'Palette', 'パレット');
+  String get myCharacterEditClearTipTitle =>
+      _t('선 정리 꿀팁', 'Tip: tidy the lines', '線をきれいにするコツ');
+  String get myCharacterEditClearTipBody => _t(
+        '팔레트에서 "투명"을 고르면, 칠하는 곳이 지워져서 삐져나온 선을 깔끔하게 정리할 수 있어요.',
+        'Pick "Transparent" in the palette: wherever you paint is cleared, so stray lines tidy up neatly.',
+        'パレットで「透明」を選ぶと、塗ったところが消えて、はみ出た線をきれいに整えられます。',
+      );
+  String get myCharacterEditClearTipOk => _t('알겠어요', 'Got it', 'わかりました');
+  String get myCharacterEditClearTipNext => _t('다음', 'Next', '次へ');
+  String get myCharacterEditClearTipDrag => _t(
+        '이제 드래그하면서 선을 정리해요 ✨',
+        'Now drag to tidy up the lines ✨',
+        'ドラッグして線を整えましょう ✨',
+      );
+  String get myCharacterEditClearTipPick => _t(
+        '👆 "투명"을 눌러 보세요',
+        '👆 Tap "Transparent"',
+        '👆「透明」をタップしてみて',
+      );
   String get myCharacterEditCurrentColor =>
       _t('고른 색', 'Picked', '選んだ色');
   String get myCharacterEditClear => _t('투명', 'Clear', '透明');
@@ -865,9 +884,9 @@ class AppStrings {
         '種10個を使ってハムスターを作りますか？（所持 $balance個）',
       );
   String get myCharacterNotEnoughSeeds => _t(
-        '해씨가 부족해요\n내 햄찌를 만들려면 해씨 10개가 필요해요.',
-        'Not enough seeds\nYou need 10 to make your hamster.',
-        '種が足りません\nハムスターを作るには種が10個必要です。',
+        '내 햄찌를 만들려면 해씨 10개가 필요해요.',
+        'You need 10 to make your hamster.',
+        'ハムスターを作るには種が10個必要です。',
       );
   String get myCharacterConfirm => _t('만들기', 'Make', '作る');
   String get myCharacterSubscribeHint => _t(

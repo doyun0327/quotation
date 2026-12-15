@@ -12,6 +12,7 @@ import 'package:quotation/theme/app_colors.dart';
 import 'package:quotation/theme/app_palette.dart';
 import 'package:quotation/theme/app_theme.dart';
 import 'package:quotation/widgets/color_palette_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum _Tool { pen, eraser, picker }
 
@@ -82,6 +83,16 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
 
   bool _saving = false;
   Timer? _draftDebounce;
+
+  /// First visit: a spotlight on the palette button explaining that its
+  /// "투명" (clear) colour tidies lines up like an eraser. Shown once.
+  static const _tipKey = 'my_character_edit_clear_tip_v1';
+  final GlobalKey _paletteKey = GlobalKey();
+  Rect? _tipHole;
+
+  /// Last tutorial step, after "투명" is picked: a line over the canvas
+  /// until the first stroke.
+  bool _dragTip = false;
 
   @override
   void initState() {
@@ -246,6 +257,39 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
           : null;
     });
     _render();
+    unawaited(_maybeShowTip());
+  }
+
+  Future<void> _maybeShowTip() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_tipKey) ?? false) return;
+      await prefs.setBool(_tipKey, true);
+    } catch (_) {
+      return;
+    }
+    // Measure once the page has finished sliding in (mid-slide the button
+    // sits further right).
+    if (!mounted) return;
+    final anim = ModalRoute.of(context)?.animation;
+    if (anim != null && anim.status != AnimationStatus.completed) {
+      final done = Completer<void>();
+      void listen(AnimationStatus st) {
+        if (st == AnimationStatus.completed && !done.isCompleted) {
+          done.complete();
+        }
+      }
+
+      anim.addStatusListener(listen);
+      await done.future.timeout(const Duration(seconds: 2), onTimeout: () {});
+      anim.removeStatusListener(listen);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = _paletteKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      setState(() => _tipHole = box.localToGlobal(Offset.zero) & box.size);
+    });
   }
 
   void _render() {
@@ -370,6 +414,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
   }
 
   void _beginStroke(Offset local) {
+    if (_dragTip) setState(() => _dragTip = false);
     final cell = _cellAt(local);
     if (cell == null || _cells == null) return;
     if (_tool == _Tool.picker) {
@@ -654,127 +699,243 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
           Navigator.of(context).pop();
         }
       },
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF3F7FD),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFFF3F7FD),
-          elevation: 0,
-          centerTitle: true,
-          leading: IconButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            style: IconButton.styleFrom(foregroundColor: accent),
-            icon: Icon(
-              Icons.chevron_left_rounded,
-              size: 30,
-              color: accent,
-              weight: 900,
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: const Color(0xFFF3F7FD),
+            appBar: AppBar(
+              backgroundColor: const Color(0xFFF3F7FD),
+              elevation: 0,
+              centerTitle: true,
+              leading: IconButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                style: IconButton.styleFrom(foregroundColor: accent),
+                icon: Icon(
+                  Icons.chevron_left_rounded,
+                  size: 30,
+                  color: accent,
+                  weight: 900,
+                ),
+              ),
+              title: Text(
+                t.myCharacterEditTitle,
+                style: AppTheme.body.copyWith(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: accent,
+                ),
+              ),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: TextButton(
+                    onPressed: _dirty && !_saving ? _save : null,
+                    child: _saving
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: accent,
+                            ),
+                          )
+                        : Text(
+                            t.myCharacterEditSave,
+                            style: AppTheme.body.copyWith(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              color: _dirty ? accent : AppColors.muted,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          title: Text(
-            t.myCharacterEditTitle,
-            style: AppTheme.body.copyWith(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: accent,
-            ),
-          ),
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: TextButton(
-                onPressed: _dirty && !_saving ? _save : null,
-                child: _saving
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: accent,
+            body: _cells == null
+                ? Center(child: CircularProgressIndicator(color: accent))
+                : SafeArea(
+                    top: false,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Column(
+                              children: [
+                                // Undo · redo · reset sit above the canvas, right.
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 6,
+                                      bottom: 8,
+                                    ),
+                                    child: _historyPill(),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: AspectRatio(
+                                      aspectRatio: 1,
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(16),
+                                        child: LayoutBuilder(
+                                          builder: (context, constraints) {
+                                            _box = constraints.biggest;
+                                            if (!_fitted) _fitToFigure();
+                                            return GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              onScaleStart: _onScaleStart,
+                                              onScaleUpdate: _onScaleUpdate,
+                                              onScaleEnd: _onScaleEnd,
+                                              onTapUp: (d) {
+                                                _beginStroke(d.localPosition);
+                                                _endStroke();
+                                              },
+                                              child: Stack(
+                                                children: [
+                                                  CustomPaint(
+                                                    size: _box,
+                                                    painter: _CanvasPainter(
+                                                      image: _image,
+                                                      scale: _scale,
+                                                      offset: _offset,
+                                                    ),
+                                                  ),
+                                                  if (_dragTip)
+                                                    Positioned(
+                                                      left: 12,
+                                                      right: 12,
+                                                      top: 12,
+                                                      child: IgnorePointer(
+                                                        child: _dragHint(
+                                                          t,
+                                                          accent,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      )
-                    : Text(
-                        t.myCharacterEditSave,
-                        style: AppTheme.body.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                          color: _dirty ? accent : AppColors.muted,
+                        const SizedBox(height: 16),
+                        _cleanToolbar(accent),
+                        // Same height for every tool so nothing jumps.
+                        Visibility(
+                          visible: _tool != _Tool.picker,
+                          maintainSize: true,
+                          maintainAnimation: true,
+                          maintainState: true,
+                          child: _sizeSlider(accent),
+                        ),
+                        const SizedBox(height: 6),
+                      ],
+                    ),
+                  ),
+          ),
+          if (_tipHole != null)
+            Positioned.fill(child: _clearTip(t, accent, _tipHole!)),
+        ],
+      ),
+    );
+  }
+
+  Widget _dragHint(AppStrings t, Color accent) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: accent,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        t.myCharacterEditClearTipDrag,
+        textAlign: TextAlign.center,
+        style: AppTheme.body.copyWith(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w900,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+
+  /// Dimmed screen with the palette button cut out and a speech bubble
+  /// above it. Any tap closes it.
+  Widget _clearTip(AppStrings t, Color accent, Rect hole) {
+    final spot = hole.inflate(6);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _tipHole = null),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(painter: _SpotlightPainter(spot)),
+            ),
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: MediaQuery.sizeOf(context).height - spot.top + 12,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.myCharacterEditClearTipTitle,
+                      style: AppTheme.body.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      t.myCharacterEditClearTipBody,
+                      style: AppTheme.body.copyWith(
+                        fontSize: 13,
+                        height: 1.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {
+                          setState(() => _tipHole = null);
+                          _openPaletteBoard(accent, tutorial: true);
+                        },
+                        child: Text(
+                          t.myCharacterEditClearTipNext,
+                          style: AppTheme.body.copyWith(
+                            fontWeight: FontWeight.w900,
+                            color: accent,
+                          ),
                         ),
                       ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
         ),
-        body: _cells == null
-            ? Center(child: CircularProgressIndicator(color: accent))
-            : SafeArea(
-                top: false,
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Column(
-                          children: [
-                            // Undo · redo · reset sit above the canvas, right.
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 6, bottom: 8),
-                                child: _historyPill(),
-                              ),
-                            ),
-                            Expanded(
-                              child: Center(
-                                child: AspectRatio(
-                                  aspectRatio: 1,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(16),
-                                    child: LayoutBuilder(
-                                      builder: (context, constraints) {
-                                        _box = constraints.biggest;
-                                        if (!_fitted) _fitToFigure();
-                                        return GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onScaleStart: _onScaleStart,
-                                          onScaleUpdate: _onScaleUpdate,
-                                          onScaleEnd: _onScaleEnd,
-                                          onTapUp: (d) {
-                                            _beginStroke(d.localPosition);
-                                            _endStroke();
-                                          },
-                                          child: CustomPaint(
-                                            size: _box,
-                                            painter: _CanvasPainter(
-                                              image: _image,
-                                              scale: _scale,
-                                              offset: _offset,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _cleanToolbar(accent),
-                    // Same height for every tool so nothing jumps.
-                    Visibility(
-                      visible: _tool != _Tool.picker,
-                      maintainSize: true,
-                      maintainAnimation: true,
-                      maintainState: true,
-                      child: _sizeSlider(accent),
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-                ),
-              ),
       ),
     );
   }
@@ -820,11 +981,13 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
   Widget _cleanToolbar(Color accent) {
     final chipBg = accent.withValues(alpha: 0.22);
     Widget chip({
+      Key? key,
       required Widget child,
       required bool active,
       required VoidCallback onTap,
     }) {
       return Padding(
+        key: key,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Material(
           color: active ? Colors.white : chipBg,
@@ -847,6 +1010,7 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         chip(
+          key: _paletteKey,
           active: false,
           onTap: () => _openPaletteBoard(accent),
           child: Stack(
@@ -938,20 +1102,48 @@ class _MyCharacterEditScreenState extends State<MyCharacterEditScreen>
     });
   }
 
-  Future<void> _openPaletteBoard(Color accent) async {
+  Future<void> _openPaletteBoard(Color accent, {bool tutorial = false}) async {
     final t = AppStrings.current;
     await showColorPaletteSheet(
       context,
       initialArgb: _isClearColor ? 0x00000000 : _color.toARGB32(),
       allowTransparent: true,
       title: t.myCharacterEditPalette,
+      transparentHint: tutorial ? t.myCharacterEditClearTipPick : null,
       // Many preset rows; each tap applies and stays open to try more.
       onChanged: (picked) {
         if (!mounted) return;
         _pickColor(Color(picked));
       },
     );
+    if (tutorial && mounted && _isClearColor) {
+      setState(() => _dragTip = true);
+    }
   }
+}
+
+class _SpotlightPainter extends CustomPainter {
+  _SpotlightPainter(this.hole);
+  final Rect hole;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dim = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(RRect.fromRectAndRadius(hole, const Radius.circular(18)));
+    canvas.drawPath(dim, Paint()..color = const Color(0xA6000000));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(hole, const Radius.circular(18)),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SpotlightPainter old) => old.hole != hole;
 }
 
 class _MiniChecker extends CustomPainter {

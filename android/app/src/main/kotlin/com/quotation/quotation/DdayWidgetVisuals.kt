@@ -254,6 +254,27 @@ object DdayWidgetVisuals {
       } else {
         canvas.drawBitmap(themeBmp, null, dest, paint)
       }
+      // Polaroid: grey frame following the widget's rounded corner, drawn
+      // here instead of baked into the picture (square, so the corners cut
+      // it). Same as lib/widgets/polaroid_frame.dart.
+      if (bgAssetPath?.endsWith("widget_pastel_11.png") == true) {
+        val bx = w * 10f / 1100f
+        val by = h * 10f / 514f
+        val r = (pixelCorner - (bx + by) / 2f).coerceAtLeast(0f)
+        val frame =
+            Path().apply {
+              fillType = Path.FillType.EVEN_ODD
+              addRect(cardRect, Path.Direction.CW)
+              addRoundRect(
+                  RectF(bx, by, w - bx, h - by), r, r, Path.Direction.CW)
+            }
+        canvas.drawPath(
+            frame,
+            Paint().apply {
+              color = 0xFFCFC6BF.toInt()
+              isAntiAlias = true
+            })
+      }
       canvas.restore()
       themeBmp.recycle()
     }

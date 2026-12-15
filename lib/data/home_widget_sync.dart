@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:quotation/widgets/polaroid_frame.dart';
 import 'package:quotation/data/push_trace.dart';
 import 'package:quotation/data/blocked_users_controller.dart';
 import 'package:quotation/data/auth_controller.dart';
@@ -1010,6 +1011,13 @@ abstract final class HomeWidgetSync {
           'imageKey': 'togetherCard_${keyPart(card.item.id)}',
           'specKey': 'togetherSpec_${keyPart(card.item.id)}',
           if (_iosGlassTheme(card.item.id)) 'glass': '1',
+          // Polaroid: the widget draws its grey frame along its own corner.
+          if (PolaroidFrame.isFramed(
+            TogetherBgTheme.byId(
+              ddayController.bgThemeForRoom(card.item.id),
+            ).assetPath,
+          ))
+            'frame': '1',
           if (TogetherBgTheme.iosPastelTint(
                 ddayController.bgThemeForRoom(card.item.id),
               ) !=
@@ -1265,7 +1273,7 @@ abstract final class HomeWidgetSync {
         ? 100
         : ddayController.textScaleForRoom(roomId);
     final bgThemeId = roomId == null
-        ? 'widget_background'
+        ? 'pastel_11'
         : ddayController.bgThemeForRoom(roomId);
     final bgAsset = roomId == null
         ? TogetherBgTheme.byId(bgThemeId).assetPath

@@ -81,9 +81,20 @@ class MyCharacterController extends ChangeNotifier {
   /// Files on this phone whose url was checked against the server this run
   /// (friends' characters: their owner may have edited them).
   final Set<String> _checked = {};
+
+  /// Live watch on friends' characters drawn on this phone: when the owner
+  /// saves an edit the url changes and the new picture is fetched at once
+  /// (and the home widgets redrawn), not only on the next app start.
+  final Map<String, StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>
+  _watches = {};
+
+  /// Called after a friend's character picture was replaced (home widgets
+  /// redraw with it). Set by the app at start.
+  static VoidCallback? onFriendArtChanged;
   final Set<String> _loading = {};
   List<MyCharacter> _mine = const [];
   List<MyCharacterJob> _jobs = const [];
+
   /// Uses in the billing period stored on the quota doc ({period, used}).
   int _periodUsed = 0;
   String? _quotaPeriod;
@@ -158,6 +169,10 @@ class MyCharacterController extends ChangeNotifier {
       s.cancel();
     }
     _subs.clear();
+    for (final w in _watches.values) {
+      w.cancel();
+    }
+    _watches.clear();
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null || !CloudConsent.accepted) {
       _mine = const [];
@@ -264,7 +279,11 @@ class MyCharacterController extends ChangeNotifier {
     try {
       final dir = await _folder();
       for (final id in wanted) {
-        if (_paths.containsKey(id)) continue;
+        if (_paths.containsKey(id)) {
+          // A friend's picture already here: make sure it is the latest.
+          if (!owns(id) && _checked.add(id)) await _resolve(id);
+          continue;
+        }
         final file = File('${dir.path}/$id.png');
         if (file.existsSync()) {
           _paths[id] = file.path;
@@ -282,12 +301,27 @@ class MyCharacterController extends ChangeNotifier {
   String? pathFor(String id) {
     final path = _paths[id];
     if (path != null) {
-      // Someone else's character: once a run, see if its owner edited it.
-      if (!owns(id) && _checked.add(id)) unawaited(_resolve(id));
+      // Someone else's character: follow its owner's edits.
+      if (!owns(id)) _watch(id);
       return path;
     }
     unawaited(_resolve(id));
     return null;
+  }
+
+  void _watch(String id) {
+    if (_watches.containsKey(id) || FirebaseAuth.instance.currentUser == null) {
+      return;
+    }
+    _watches[id] = _db.collection('myCharacters').doc(id).snapshots().listen((
+      snap,
+    ) async {
+      final url = snap.data()?['url'] as String?;
+      if (url == null || url == _urls[id]) return;
+      final had = _paths.containsKey(id);
+      await _download(id, url);
+      if (had && _urls[id] == url) onFriendArtChanged?.call();
+    }, onError: (e) => debugPrint('watch $id: $e'));
   }
 
   Future<void> _resolve(String id) async {

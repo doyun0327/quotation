@@ -13,6 +13,7 @@ Future<int?> showColorPaletteSheet(
   bool allowTransparent = false,
   String? title,
   bool pixelStyle = false,
+  String? transparentHint,
 }) {
   return showGeneralDialog<int>(
     context: context,
@@ -27,6 +28,7 @@ Future<int?> showColorPaletteSheet(
         allowTransparent: allowTransparent,
         title: title,
         pixelStyle: pixelStyle,
+        transparentHint: transparentHint,
       );
     },
     transitionBuilder: (ctx, animation, secondary, child) {
@@ -42,7 +44,12 @@ class _DraggableColorPalette extends StatefulWidget {
     required this.allowTransparent,
     this.title,
     this.pixelStyle = false,
+    this.transparentHint,
   });
+
+  /// Tutorial: the "투명" row is outlined with this line under it until
+  /// the clear colour is picked.
+  final String? transparentHint;
 
   final int initialArgb;
   final ValueChanged<int> onChanged;
@@ -56,6 +63,7 @@ class _DraggableColorPalette extends StatefulWidget {
 
 class _DraggableColorPaletteState extends State<_DraggableColorPalette> {
   late int _selected;
+  late bool _hinting = widget.transparentHint != null;
   Offset? _offset;
   Size _panel = Size.zero;
 
@@ -267,28 +275,37 @@ class _DraggableColorPaletteState extends State<_DraggableColorPalette> {
   }
 
   void _pick(int argb, {required bool transparent}) {
+    final tutorialDone = transparent && _hinting;
+    if (tutorialDone) setState(() => _hinting = false);
     final value = transparent ? 0x00000000 : argb;
     setState(() => _selected = value);
     widget.onChanged(value);
+    // Tutorial: the clear colour is picked, back to the canvas for the
+    // next step.
+    if (tutorialDone) {
+      Future.delayed(const Duration(milliseconds: 250), () {
+        if (mounted) Navigator.pop(context, value);
+      });
+    }
   }
 
   Offset _clamp(Offset raw, Size screen, EdgeInsets pad) {
     final pw = _panel.width > 0 ? _panel.width : 300.0;
     final ph = _panel.height > 0 ? _panel.height : 280.0;
     final maxX = (screen.width - pw - pad.right).clamp(pad.left, screen.width);
-    final maxY = (screen.height - ph - pad.bottom).clamp(pad.top, screen.height);
-    return Offset(
-      raw.dx.clamp(pad.left, maxX),
-      raw.dy.clamp(pad.top, maxY),
+    final maxY = (screen.height - ph - pad.bottom).clamp(
+      pad.top,
+      screen.height,
     );
+    return Offset(raw.dx.clamp(pad.left, maxX), raw.dy.clamp(pad.top, maxY));
   }
 
   Widget _swatch(int argb, {required bool transparent}) {
     final selected = transparent
         ? (_selected & 0xFF000000) == 0
         : _selected == argb ||
-            ((_selected & 0x00FFFFFF) == (argb & 0x00FFFFFF) &&
-                (_selected & 0xFF000000) != 0);
+              ((_selected & 0x00FFFFFF) == (argb & 0x00FFFFFF) &&
+                  (_selected & 0xFF000000) != 0);
     if (widget.pixelStyle) {
       return PixelColorTile(
         argb: argb,
@@ -314,8 +331,8 @@ class _DraggableColorPaletteState extends State<_DraggableColorPalette> {
             color: selected
                 ? const Color(0xFF2C3340)
                 : needsRing
-                    ? const Color(0xFFD0D5DE)
-                    : Colors.transparent,
+                ? const Color(0xFFD0D5DE)
+                : Colors.transparent,
             width: selected ? 2.5 : 1,
           ),
           boxShadow: selected
@@ -340,7 +357,8 @@ class _DraggableColorPaletteState extends State<_DraggableColorPalette> {
     final pad = media.padding;
     final screen = media.size;
     final rows = widget.pixelStyle ? _pixelPresetRows : _presetRows;
-    final origin = _offset ??
+    final origin =
+        _offset ??
         Offset(
           ((screen.width - 300) / 2).clamp(pad.left + 8, screen.width),
           (screen.height - pad.bottom - 340).clamp(pad.top + 8, screen.height),
@@ -409,20 +427,51 @@ class _DraggableColorPaletteState extends State<_DraggableColorPalette> {
               ),
               if (widget.allowTransparent) ...[
                 const SizedBox(height: 4),
-                Row(
-                  children: [
-                    _swatch(0x00000000, transparent: true),
-                    const SizedBox(width: 8),
-                    Text(
-                      t.ddayDecorateTransparent,
-                      style: AppTheme.body.copyWith(
-                        fontFamily: widget.pixelStyle ? 'Galmuri' : null,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF5B6B8C),
+                Container(
+                  padding: _hinting
+                      ? const EdgeInsets.fromLTRB(6, 6, 10, 6)
+                      : EdgeInsets.zero,
+                  decoration: _hinting
+                      ? BoxDecoration(
+                          color: const Color(0xFFEAF1FF),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFF5B8DEF),
+                            width: 2,
+                          ),
+                        )
+                      : null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          _swatch(0x00000000, transparent: true),
+                          const SizedBox(width: 8),
+                          Text(
+                            t.ddayDecorateTransparent,
+                            style: AppTheme.body.copyWith(
+                              fontFamily: widget.pixelStyle ? 'Galmuri' : null,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF5B6B8C),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      if (_hinting) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.transparentHint!,
+                          style: AppTheme.body.copyWith(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF5B8DEF),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -468,11 +517,7 @@ class _DraggableColorPaletteState extends State<_DraggableColorPalette> {
       type: MaterialType.transparency,
       child: Stack(
         children: [
-          Positioned(
-            left: origin.dx,
-            top: origin.dy,
-            child: measured,
-          ),
+          Positioned(left: origin.dx, top: origin.dy, child: measured),
         ],
       ),
     );

@@ -90,6 +90,9 @@ Future<void> main() async {
   await CloudConsent.load();
   // Photo characters' cached files first: restoring the saved pick needs them.
   await myCharacterController.load();
+  // A friend edited their photo character: redraw the home widgets.
+  MyCharacterController.onFriendArtChanged = () =>
+      unawaited(HomeWidgetSync.syncDday());
   await characterController.load();
   await sunflowerSeedsController.load();
   await stickerUnlock.load();

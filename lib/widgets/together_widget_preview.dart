@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:quotation/widgets/polaroid_frame.dart';
 import 'package:quotation/data/together_sticker.dart';
 import 'package:quotation/data/character_art_insets.dart';
 import 'package:quotation/data/character_controller.dart';
@@ -184,6 +185,7 @@ class TogetherWidgetPreview extends StatelessWidget {
   final double charW;
   final double charH;
   final String label;
+
   /// Typed cheer. When set, only the label rebuilds while the user types.
   final ValueNotifier<String>? labelListenable;
   final AppCharacter me;
@@ -194,6 +196,7 @@ class TogetherWidgetPreview extends StatelessWidget {
   final double friendY;
   final double textX;
   final double textY;
+
   /// Clockwise degrees. Tap the selected label to add 45, same as a character.
   final double textRotation;
   final bool isPixel;
@@ -202,6 +205,7 @@ class TogetherWidgetPreview extends StatelessWidget {
   final int textScale;
   final int bgColor;
   final int bgOpacity;
+
   /// Image theme path; when set, used instead of solid/mosaic fill.
   final String? bgAssetPath;
 
@@ -216,6 +220,7 @@ class TogetherWidgetPreview extends StatelessWidget {
   final int textColor;
   final WidgetFont textFont;
   final TogetherWidgetShape shape;
+
   /// Matches Android system widget corner when provided.
   final double? cornerRadius;
   final TogetherWidgetPanDelta? onMePan;
@@ -248,7 +253,6 @@ class TogetherWidgetPreview extends StatelessWidget {
 
   /// Drawn above the characters, same as the home widget.
   final List<TogetherPreviewBubble> bubbles;
-
 
   /// Same dp as the home widget: measured launcher cell, else One UI span.
   static Size sizeForShape(
@@ -464,8 +468,10 @@ class TogetherWidgetPreview extends StatelessWidget {
                           width: spriteW,
                           height: spriteH,
                           fit: BoxFit.contain,
-                          cacheWidth:
-                              _decodePx(context, math.max(spriteW, spriteH)),
+                          cacheWidth: _decodePx(
+                            context,
+                            math.max(spriteW, spriteH),
+                          ),
                           gaplessPlayback: true,
                           filterQuality: rotation % 90 == 0 && isPixel
                               ? FilterQuality.none
@@ -588,8 +594,12 @@ class TogetherWidgetPreview extends StatelessWidget {
           sticker: b.bubble.sticker,
         ),
     ];
-    Offset bubbleAt(int i) =>
-        TogetherBubbleLayout.topLeft(bubbles[i].bubble, bubbleBoxes[i], width, height);
+    Offset bubbleAt(int i) => TogetherBubbleLayout.topLeft(
+      bubbles[i].bubble,
+      bubbleBoxes[i],
+      width,
+      height,
+    );
 
     final hasImage = bgAssetPath != null && bgAssetPath!.isNotEmpty;
     final rotatingText = highlightText && onTextRotate != null;
@@ -654,6 +664,7 @@ class TogetherWidgetPreview extends StatelessWidget {
             }(),
       ];
     }
+
     final shownLabel = TogetherCheerLayout.wrapStyled(
       labelListenable?.value ?? label,
       labelStyle,
@@ -716,8 +727,8 @@ class TogetherWidgetPreview extends StatelessWidget {
         color: hasImage
             ? Colors.transparent
             : (_iosGlass && opacity <= 0.01
-                ? Colors.transparent
-                : (opacity <= 0.01 ? Colors.transparent : color)),
+                  ? Colors.transparent
+                  : (opacity <= 0.01 ? Colors.transparent : color)),
         borderRadius: BorderRadius.circular(radius),
       ),
       clipBehavior: Clip.none,
@@ -777,13 +788,20 @@ class TogetherWidgetPreview extends StatelessWidget {
             Positioned.fill(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(radius),
-                child: RepaintBoundary(
-                  child: _backgroundImage(
-                    context,
-                    bgAssetPath!,
-                    isPixel,
-                    width,
-                  ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    RepaintBoundary(
+                      child: _backgroundImage(
+                        context,
+                        bgAssetPath!,
+                        isPixel,
+                        width,
+                      ),
+                    ),
+                    if (PolaroidFrame.isFramed(bgAssetPath))
+                      PolaroidFrame(radius: radius),
+                  ],
                 ),
               ),
             ),
@@ -841,26 +859,27 @@ class TogetherWidgetPreview extends StatelessWidget {
                             bubbles[i].bubble.sticker,
                           )) {
                             final style? => SizedBox(
-                                width: bubbleBoxes[i].width,
-                                height: bubbleBoxes[i].height,
-                                child: Image.asset(
-                                  style.asset,
-                                  fit: BoxFit.fill,
-                                  filterQuality: isPixel
-                                      ? FilterQuality.none
-                                      : FilterQuality.medium,
-                                  gaplessPlayback: true,
-                                ),
+                              width: bubbleBoxes[i].width,
+                              height: bubbleBoxes[i].height,
+                              child: Image.asset(
+                                style.asset,
+                                fit: BoxFit.fill,
+                                filterQuality: isPixel
+                                    ? FilterQuality.none
+                                    : FilterQuality.medium,
+                                gaplessPlayback: true,
                               ),
+                            ),
                             null => TogetherBubbleView(
-                                text: bubbles[i].bubble.text,
-                                tail: bubbles[i].bubble.tail,
-                                isPixel: isPixel,
-                                font: textFont,
-                                textColor:
-                                    bubbles[i].bubble.textColorOn(textColor),
-                                scale: bubbles[i].bubble.scale,
+                              text: bubbles[i].bubble.text,
+                              tail: bubbles[i].bubble.tail,
+                              isPixel: isPixel,
+                              font: textFont,
+                              textColor: bubbles[i].bubble.textColorOn(
+                                textColor,
                               ),
+                              scale: bubbles[i].bubble.scale,
+                            ),
                           },
                         ),
                       ),

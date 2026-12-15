@@ -215,10 +215,20 @@ abstract final class TogetherIosCardSpec {
     try {
       final isAsset = path.startsWith('assets/');
       var id = path;
+      Uint8List? assetBytes;
       if (!isAsset) {
         final file = File(path);
         if (!file.existsSync()) return null;
         id = '$path|${file.lastModifiedSync().millisecondsSinceEpoch}';
+      } else {
+        // An app update can change a bundled picture under the same name:
+        // key it by its contents too, or the widget keeps the old copy.
+        assetBytes = (await rootBundle.load(path)).buffer.asUint8List();
+        var sum = 0;
+        for (var i = 0; i < assetBytes.length; i += 97) {
+          sum = (sum * 31 + assetBytes[i]) & 0x3fffffff;
+        }
+        id = '$path|${assetBytes.length}|$sum';
       }
       final key =
           'tcs_${base64Url.encode(utf8.encode(id)).replaceAll('=', '')}';
@@ -226,9 +236,7 @@ abstract final class TogetherIosCardSpec {
       final shortKey = key.length > 120 ? key.substring(key.length - 120) : key;
       final existing = await HomeWidget.getWidgetData<String>(shortKey) ?? '';
       if (existing.isNotEmpty && File(existing).existsSync()) return existing;
-      final Uint8List bytes = isAsset
-          ? (await rootBundle.load(path)).buffer.asUint8List()
-          : await File(path).readAsBytes();
+      final Uint8List bytes = assetBytes ?? await File(path).readAsBytes();
       return await HomeWidget.saveFile(shortKey, bytes, extension: ext);
     } catch (_) {
       return null;

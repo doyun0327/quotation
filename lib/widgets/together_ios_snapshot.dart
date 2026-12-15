@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:quotation/widgets/polaroid_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:quotation/data/together_bg_themes.dart';
 import 'package:quotation/data/together_bubble.dart';
@@ -31,8 +32,10 @@ class TogetherIosSnapshot extends StatelessWidget {
     required this.textRotation,
     required this.textFont,
     required this.cornerRadius,
+    this.bgFramed = false,
     this.bubbles = const [],
     this.stickerImages = const {},
+
     /// When false (home widget “투명”), leave clear so SwiftUI
     /// `ultraThinMaterial` shows through. Decorate preview uses glass paint.
     this.glassWhenNoBg = false,
@@ -57,7 +60,11 @@ class TogetherIosSnapshot extends StatelessWidget {
   final double textRotation;
   final WidgetFont textFont;
   final double cornerRadius;
+
+  /// The background is the polaroid: draw its frame (see [PolaroidFrame]).
+  final bool bgFramed;
   final List<TogetherBubble> bubbles;
+
   /// Decoded sticker pictures by asset path (assets do not load in time
   /// off-screen).
   final Map<String, ui.Image> stickerImages;
@@ -88,8 +95,9 @@ class TogetherIosSnapshot extends StatelessWidget {
               RawImage(
                 image: bgImage,
                 fit: bgIsFile ? BoxFit.cover : BoxFit.fill,
-                filterQuality:
-                    isPixel ? FilterQuality.none : FilterQuality.medium,
+                filterQuality: isPixel
+                    ? FilterQuality.none
+                    : FilterQuality.medium,
               )
             else if (glassWhenNoBg)
               const DecoratedBox(
@@ -107,6 +115,9 @@ class TogetherIosSnapshot extends StatelessWidget {
               )
             else
               const ColoredBox(color: Color(0x00000000)),
+            // Polaroid: its grey frame, rounded like the home widget.
+            if (bgImage != null && bgFramed)
+              Positioned.fill(child: PolaroidFrame(radius: radius)),
             Positioned(
               left: (width - inner.width) / 2 + textX,
               top: (height - inner.height) / 2 - textY,
@@ -164,25 +175,25 @@ class TogetherIosSnapshot extends StatelessWidget {
                   angle: bubble.rotation * math.pi / 180,
                   child: switch (TogetherSticker.styleFor(bubble.sticker)) {
                     final style? => SizedBox.fromSize(
-                        size: _bubbleBox(bubble),
-                        child: stickerImages[style.asset] == null
-                            ? const SizedBox.shrink()
-                            : RawImage(
-                                image: stickerImages[style.asset],
-                                fit: BoxFit.fill,
-                                filterQuality: isPixel
-                                    ? FilterQuality.none
-                                    : FilterQuality.medium,
-                              ),
-                      ),
+                      size: _bubbleBox(bubble),
+                      child: stickerImages[style.asset] == null
+                          ? const SizedBox.shrink()
+                          : RawImage(
+                              image: stickerImages[style.asset],
+                              fit: BoxFit.fill,
+                              filterQuality: isPixel
+                                  ? FilterQuality.none
+                                  : FilterQuality.medium,
+                            ),
+                    ),
                     null => TogetherBubbleView(
-                        text: bubble.text,
-                        tail: bubble.tail,
-                        isPixel: isPixel,
-                        font: textFont,
-                        textColor: bubble.textColorOn(textColor),
-                        scale: bubble.scale,
-                      ),
+                      text: bubble.text,
+                      tail: bubble.tail,
+                      isPixel: isPixel,
+                      font: textFont,
+                      textColor: bubble.textColorOn(textColor),
+                      scale: bubble.scale,
+                    ),
                   },
                 ),
               ),
@@ -193,10 +204,10 @@ class TogetherIosSnapshot extends StatelessWidget {
   }
 
   Size _bubbleBox(TogetherBubble bubble) => TogetherBubbleLayout.size(
-        bubble.text,
-        isPixel: isPixel,
-        font: textFont,
-        scale: bubble.scale,
-        sticker: bubble.sticker,
-      );
+    bubble.text,
+    isPixel: isPixel,
+    font: textFont,
+    scale: bubble.scale,
+    sticker: bubble.sticker,
+  );
 }
