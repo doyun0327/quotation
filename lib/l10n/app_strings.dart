@@ -792,6 +792,11 @@ class AppStrings {
         '今回の課金期間の無料作成は使用済み\n種10個でもう1回作れます',
       );
   String get myCharacterMake => _t('사진으로 만들기', 'From a photo', '写真から作る');
+  String get myCharacterRestoreHint => _t(
+        '구독 중인데 무료 생성이 안 되나요? 다른 계정으로 구독하셨다면 구매 복원을 눌러 주세요.',
+        "Subscribed but can't use the free creation? If you subscribed on another account, tap Restore purchases.",
+        'サブスク中なのに無料作成が使えませんか？別のアカウントで登録した場合は「購入を復元」を押してください。',
+      );
   String get myCharacterRetry => _t('다시 만들기', 'Try again', 'もう一度作る');
   String get myCharacterEditTitle =>
       _t('내 햄찌 수정', 'Edit my hamster', 'ハムスターを編集');

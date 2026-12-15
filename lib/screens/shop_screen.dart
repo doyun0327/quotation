@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:quotation/widgets/subscribe_flow.dart';
 import 'package:quotation/ads/interstitial_ads.dart';
@@ -553,9 +554,7 @@ class _ShopScreenState extends State<ShopScreen> {
       if (byRank != 0) return byRank;
       if (rank(a) == 0) {
         // Last favorited stays last among favorites.
-        return favOrder
-            .indexOf(a.id)
-            .compareTo(favOrder.indexOf(b.id));
+        return favOrder.indexOf(a.id).compareTo(favOrder.indexOf(b.id));
       }
       return pool.indexOf(a).compareTo(pool.indexOf(b));
     });
@@ -764,6 +763,24 @@ class _ShopScreenState extends State<ShopScreen> {
     return latest;
   }
 
+  /// "Restore purchases" from the 내 햄찌 failure card. Found: the card
+  /// goes away and the make button is back (now with the free one).
+  Future<void> _restoreForMine() async {
+    setState(() => _busy = true);
+    final code = await billingController.restorePurchases();
+    if (!mounted) return;
+    final t = AppStrings.current;
+    setState(() {
+      _busy = false;
+      if (code == null) _putMineProblemAway();
+    });
+    _toast(
+      code == null
+          ? t.restorePurchasesDone
+          : t.billingError(code, kind: BillingKind.restore),
+    );
+  }
+
   /// Leaving the 내 햄찌 tab (or retrying) puts a shown failure away.
   void _putMineProblemAway() {
     final problem = _mineProblem();
@@ -802,13 +819,23 @@ class _ShopScreenState extends State<ShopScreen> {
         ),
       );
     } else if (problem != null) {
+      // iPhone, subscribed but the server found no plan on this account:
+      // most likely bought under another account. Offer the restore here
+      // (never automatic on iPhone: it can ask for the Apple ID password,
+      // and it moves the plan between accounts).
+      final restoreHint =
+          problem.status == 'rejected' &&
+          problem.reason == 'not_subscribed' &&
+          defaultTargetPlatform == TargetPlatform.iOS;
       header = _MineCard(
         accent: accent,
         child: Row(
           children: [
             Expanded(
               child: Text(
-                problem.status == 'failed'
+                restoreHint
+                    ? t.myCharacterRestoreHint
+                    : problem.status == 'failed'
                     ? t.myCharacterFailed(problem.reason)
                     : t.myCharacterRejected(problem.reason ?? ''),
                 style: AppTheme.body.copyWith(
@@ -823,6 +850,8 @@ class _ShopScreenState extends State<ShopScreen> {
             FilledButton(
               onPressed: _busy
                   ? null
+                  : restoreHint
+                  ? _restoreForMine
                   : () {
                       setState(_putMineProblemAway);
                       _startMyCharacter();
@@ -836,7 +865,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 ),
               ),
               child: Text(
-                t.myCharacterRetry,
+                restoreHint ? t.restorePurchasesTitle : t.myCharacterRetry,
                 style: AppTheme.body.copyWith(
                   fontSize: 13,
                   fontWeight: FontWeight.w900,
@@ -1282,8 +1311,7 @@ class _ShopScreenState extends State<ShopScreen> {
                       label: t.shopGroupMine,
                       selected: _group == CharacterGroup.mine,
                       accent: palette.accent,
-                      onTap: () =>
-                          setState(() => _group = CharacterGroup.mine),
+                      onTap: () => setState(() => _group = CharacterGroup.mine),
                     ),
                     _GroupTab(
                       label: t.shopGroupSpecial,
@@ -1942,7 +1970,11 @@ class _ShopTile extends StatelessWidget {
                           color: Colors.white.withValues(alpha: 0.9),
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: Icon(Icons.edit_rounded, size: 11, color: accent),
+                        child: Icon(
+                          Icons.edit_rounded,
+                          size: 11,
+                          color: accent,
+                        ),
                       ),
                     ),
                   ),
