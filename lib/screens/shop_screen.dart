@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:quotation/widgets/subscribe_flow.dart';
 import 'package:quotation/ads/interstitial_ads.dart';
 import 'package:quotation/data/billing_controller.dart';
+import 'package:quotation/data/character_art_insets.dart';
 import 'package:quotation/data/character_controller.dart';
 import 'package:quotation/data/home_widget_sync.dart';
 import 'package:quotation/data/user_profile_sync.dart';
@@ -1511,14 +1512,23 @@ class _MakingProgressState extends State<_MakingProgress> {
     return (0.95 * (1 - math.exp(-2.2 * x))).clamp(0.03, 0.95);
   }
 
+  /// Light at the start, deeper toward the accent as the bar fills.
+  Color get _fillColor {
+    final t = widget.waiting ? 0.35 : _value;
+    final light = Color.lerp(widget.accent, Colors.white, 0.55)!;
+    final deep = Color.lerp(widget.accent, const Color(0xFF2C3340), 0.12)!;
+    return Color.lerp(light, deep, t)!;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final fill = _fillColor;
     final bar = ClipRRect(
       borderRadius: BorderRadius.circular(99),
       child: LinearProgressIndicator(
         value: widget.waiting ? null : _value,
         minHeight: 8,
-        color: widget.accent,
+        color: fill,
         backgroundColor: widget.accent.withValues(alpha: 0.14),
       ),
     );
@@ -1545,7 +1555,7 @@ class _MakingProgressState extends State<_MakingProgress> {
                 style: AppTheme.body.copyWith(
                   fontSize: 12,
                   fontWeight: FontWeight.w900,
-                  color: widget.accent,
+                  color: fill,
                 ),
               ),
           ],
@@ -1767,11 +1777,29 @@ class _ShopTile extends StatelessWidget {
   /// Extra tap area around the paw beyond what is drawn.
   static const double _pawTapPad = 4;
 
-  /// How much the character art is enlarged inside a tile.
-  static const double _artZoom = 1.3;
+  /// Base enlargement inside a tile. Tall art is scaled down from this.
+  static const double _artZoomMax = 1.3;
+
+  /// Floor so very tall characters still fill the tile a bit.
+  static const double _artZoomMin = 1.06;
+
+  /// Opaque-height fraction for a short character (~top+bottom margins).
+  static const double _shortFill = 0.66;
+
+  /// Opaque-height fraction where zoom is fully reduced.
+  static const double _tallFill = 0.94;
+
+  /// Zoom so short characters stay large and tall ones clear the paw.
+  static double _artZoomFor(String assetPath) {
+    final art = CharacterArtInsets.forAsset(assetPath);
+    final fill = (1.0 - art.top - art.bottom).clamp(_shortFill, _tallFill);
+    final t = (fill - _shortFill) / (_tallFill - _shortFill);
+    return _artZoomMax + (_artZoomMin - _artZoomMax) * t;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final artZoom = _artZoomFor(character.assetPath);
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(18),
@@ -1789,10 +1817,8 @@ class _ShopTile extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // The art has wide transparent margins of its own: drawn 1.3x
-              // (the same for every character, so their sizes still compare)
-              // the character fills the tile, still clear of the paw
-              // (top-right) and the price (bottom-left). The card clips it.
+              // Art zoom follows each character's drawn height so tall
+              // ones stay clear of the paw (top-right) and price chip.
               Positioned.fill(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(18),
@@ -1803,12 +1829,12 @@ class _ShopTile extends StatelessWidget {
                         final side = constraints.biggest.shortestSide;
                         final px =
                             (side *
-                                    _artZoom *
+                                    artZoom *
                                     MediaQuery.devicePixelRatioOf(context))
                                 .round()
                                 .clamp(1, 720);
                         return Transform.scale(
-                          scale: _artZoom,
+                          scale: artZoom,
                           child: characterImage(
                             character.assetPath,
                             fit: BoxFit.contain,
