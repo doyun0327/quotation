@@ -44,6 +44,7 @@ MONTHLY_FREE = 1
 FREE_TEST = False
 # RevenueCat entitlements that mean "subscribed": Android, App Store.
 ENTITLEMENTS = ('premium', 'dearly_pro')
+MONTHLY_PRODUCT = 'premium_monthly'  # store product id of the monthly plan
 KST = timezone(timedelta(hours=9))
 
 
@@ -83,6 +84,19 @@ def _active_period(sub):
         if period:
             return True, period
         return True, name
+    # The monthly plan itself, as the app also checks: on Google Play the
+    # product can be active with no entitlement attached in RevenueCat (it
+    # is reported as "premium_monthly" or "premium_monthly:<base plan>").
+    for product, row in (sub.get('subscriptions') or {}).items():
+        if not product.split(':')[0].startswith(MONTHLY_PRODUCT):
+            continue
+        if row.get('refunded_at'):
+            continue
+        exp = row.get('expires_date')
+        active = exp is None or datetime.fromisoformat(
+            exp.replace('Z', '+00:00')) > now
+        if active:
+            return True, row.get('purchase_date') or exp or product
     return False, None
 
 

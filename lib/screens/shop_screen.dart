@@ -962,46 +962,44 @@ class _ShopScreenState extends State<ShopScreen> {
       await prefs.setBool(_myCharacterConsentKey, true);
     }
 
-    // Subscribers use this month's free one first, then seeds.
+    // Free billing-period creation: open the gallery right away. Seeds (or
+    // subscribe) still go through a confirm so the spend is clear.
     final monthly = myCharacterController.monthlyFreeLeft;
     final balance = sunflowerSeedsController.balance;
     final premium = membershipController.isPremium;
     final enough = monthly || balance >= MyCharacterController.seedCost;
     if (!mounted) return;
-    final choice = MyCharacterController.freeTest
-        ? 'make'
-        : await _showMyCharacterPay(
-            message: monthly
-                ? t.myCharacterUseMonthly
-                : enough
-                ? t.myCharacterUseSeeds(balance)
-                : t.myCharacterNotEnoughSeeds,
-            enough: enough,
-            offerSubscription: !premium,
-          );
-    if (!mounted) return;
-    if (choice == 'subscribe') {
-      if (!await suggestSignInBeforePurchase(context) || !mounted) return;
-      final subscribed = await runMonthlySubscription(context);
-      // Now this month's free one is there: start over with it.
-      if (subscribed && mounted) await _startMyCharacter();
-      return;
-    }
-    if (choice == 'seeds') {
-      final next = await _showSeedTopUp();
+    if (!monthly && !MyCharacterController.freeTest) {
+      final choice = await _showMyCharacterPay(
+        message: enough
+            ? t.myCharacterUseSeeds(balance)
+            : t.myCharacterNotEnoughSeeds,
+        enough: enough,
+        offerSubscription: !premium,
+      );
       if (!mounted) return;
-      if (next == 'premium') {
+      if (choice == 'subscribe') {
         if (!await suggestSignInBeforePurchase(context) || !mounted) return;
-        if (await runMonthlySubscription(context) && mounted) {
+        final subscribed = await runMonthlySubscription(context);
+        if (subscribed && mounted) await _startMyCharacter();
+        return;
+      }
+      if (choice == 'seeds') {
+        final next = await _showSeedTopUp();
+        if (!mounted) return;
+        if (next == 'premium') {
+          if (!await suggestSignInBeforePurchase(context) || !mounted) return;
+          if (await runMonthlySubscription(context) && mounted) {
+            await _startMyCharacter();
+          }
+        } else if (sunflowerSeedsController.balance >=
+            MyCharacterController.seedCost) {
           await _startMyCharacter();
         }
-      } else if (sunflowerSeedsController.balance >=
-          MyCharacterController.seedCost) {
-        await _startMyCharacter();
+        return;
       }
-      return;
+      if (choice != 'make') return;
     }
-    if (choice != 'make') return;
 
     // Already compressed by the picker so it fits one Firestore document.
     final picked = await ImagePicker().pickImage(

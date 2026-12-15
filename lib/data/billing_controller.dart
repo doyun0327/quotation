@@ -580,7 +580,16 @@ class BillingController extends ChangeNotifier {
       }
       return null;
     }();
-    final nextPeriod = periodEnt?.latestPurchaseDate;
+    // No entitlement attached to the plan (seen on Google Play): the plan's
+    // own latest purchase date is the period, as the server reads it.
+    String? planPeriod() {
+      for (final id in info.activeSubscriptions) {
+        if (_isMonthlyProduct(id)) return info.allPurchaseDates[id];
+      }
+      return null;
+    }
+
+    final nextPeriod = periodEnt?.latestPurchaseDate ?? planPeriod();
     final periodChanged = _premiumPeriodKey != nextPeriod;
     if (periodChanged) {
       _premiumPeriodKey = nextPeriod;
