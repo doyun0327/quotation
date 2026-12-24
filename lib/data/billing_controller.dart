@@ -526,7 +526,8 @@ class BillingController extends ChangeNotifier {
         id.startsWith('$kPremiumMonthlyProductId:');
   }
 
-  /// App user ids already checked against the store's own purchases.
+  /// App user ids already checked against the store's own purchases since
+  /// they last had premium.
   final Set<String> _syncedUsers = {};
   bool _syncing = false;
 
@@ -540,13 +541,33 @@ class BillingController extends ChangeNotifier {
         .any((e) => _isMonthlyProduct(e.productIdentifier));
   }
 
-  /// The Play account can own the plan while RevenueCat looks at a user id
-  /// it was not bought under (anonymous start, a new Firebase sign-in).
-  /// Before locking premium, ask RevenueCat to read the store's purchases
-  /// for this id once. Android only: on iPhone this may ask for a password.
-  bool _needsStoreSync(CustomerInfo info) {
-    if (defaultTargetPlatform != TargetPlatform.android) return false;
-    return !_syncedUsers.contains(info.originalAppUserId);
+  /// The store account can own the plan while RevenueCat looks at a user id
+  /// it was not bought under (anonymous start, a new Firebase sign-in), or
+  /// has not heard of the latest renewal yet. Before locking premium, ask
+  /// RevenueCat to read the store's purchases for this id once.
+  ///
+  /// On iPhone too: unlike restorePurchases, a sync reads what is on the
+  /// phone and does not ask for the Apple password.
+  bool _needsStoreSync(CustomerInfo info) =>
+      !_syncedUsers.contains(info.originalAppUserId);
+
+  /// The store check did not get an answer (offline, a server problem), so
+  /// it says nothing about the plan.
+  static bool _isNoAnswer(Object error) {
+    if (error is! PlatformException) return false;
+    try {
+      return const {
+        PurchasesErrorCode.networkError,
+        PurchasesErrorCode.offlineConnectionError,
+        PurchasesErrorCode.apiEndpointBlocked,
+        PurchasesErrorCode.storeProblemError,
+        PurchasesErrorCode.operationAlreadyInProgressError,
+        PurchasesErrorCode.unexpectedBackendResponseError,
+        PurchasesErrorCode.unknownBackendError,
+      }.contains(PurchasesErrorHelper.getErrorCode(error));
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _syncStorePurchases(String userId) async {
@@ -554,20 +575,28 @@ class BillingController extends ChangeNotifier {
     _syncedUsers.add(userId);
     _syncing = true;
     CustomerInfo? info;
+    var noAnswer = false;
     try {
       await Purchases.syncPurchasesForResult();
       info = await Purchases.getCustomerInfo();
     } catch (error) {
       debugPrint('syncPurchases: $error');
+      noAnswer = _isNoAnswer(error);
     } finally {
       _syncing = false;
     }
     if (info != null) {
       _apply(info);
+    } else if (noAnswer) {
+      // Leave premium as it is and check again with the next update or launch.
+      _syncedUsers.remove(userId);
     } else {
       membershipController.setPremium(false);
     }
   }
+
+  @visibleForTesting
+  void applyForTest(CustomerInfo info) => _apply(info);
 
   void _apply(CustomerInfo info) {
     final premium = _hasPremium(info);
@@ -607,6 +636,8 @@ class BillingController extends ChangeNotifier {
       'request=${info.requestDate}',
     );
     if (premium) {
+      // When this plan runs out, the store is asked again before locking.
+      _syncedUsers.remove(info.originalAppUserId);
       membershipController.setPremium(true);
     } else if (_syncing) {
       // Updates during the store check do not lock; its result decides.
