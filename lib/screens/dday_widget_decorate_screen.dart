@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:quotation/widgets/together_bg_picker.dart';
 import 'package:quotation/widgets/subscribe_flow.dart';
 import 'package:quotation/data/dday_cloud_sync.dart';
 import 'package:quotation/data/auth_controller.dart';
@@ -22,9 +23,17 @@ import 'package:quotation/data/together_bubble.dart';
 import 'package:quotation/data/widget_album_background.dart';
 import 'package:quotation/data/widget_fonts.dart';
 import 'package:quotation/data/together_cheer_repository.dart';
+import 'package:quotation/data/together_cheer_layout.dart';
 import 'package:quotation/data/together_crowd_layout.dart';
 import 'package:quotation/data/together_editing.dart';
 import 'package:quotation/data/together_guide.dart';
+import 'package:quotation/data/together_sign_names.dart';
+import 'package:quotation/data/together_duty.dart';
+import 'package:quotation/data/together_king.dart';
+import 'package:quotation/data/together_lunch.dart';
+import 'package:quotation/data/together_pegs.dart';
+import 'package:quotation/data/together_props.dart';
+import 'package:quotation/data/together_signs.dart';
 import 'package:quotation/data/user_profile_sync.dart';
 import 'package:quotation/l10n/app_strings.dart';
 import 'package:quotation/l10n/locale_controller.dart';
@@ -98,6 +107,11 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
   String? _pickedFriendUid;
   bool _scaleMe = true;
   late String _bgThemeId;
+
+  /// Open tab of the background picker.
+  late TogetherBgTab _bgTab;
+  final _bgScroll = ScrollController();
+  static const _bgTileWidth = 137.0;
   late int _textColor;
   late WidgetFont _textFont;
   late TogetherWidgetSize _widgetSize;
@@ -109,6 +123,27 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
   List<TogetherPlaced> _placed = const [];
   String _placedKey = '';
   List<TogetherBubble> _bubbles = const [];
+
+  /// Names typed on a contract background (empty side = the nickname).
+  TogetherSigns _signs = TogetherSigns.none;
+
+  /// Characters raised off the signature lines when a contract was picked:
+  /// where each stood and where it was put, to undo it on another theme.
+  final Map<String, ({double from, double to})> _raised = {};
+
+  /// Where each person stood before the washing line hung them up, or
+  /// before they sat down to lunch.
+  final Map<String, TogetherPlaced> _beforeHanging = {};
+
+  /// The cheer text's height before and after lunch moved it off the heads.
+  ({Offset from, Offset to})? _textLifted;
+
+  /// Who is on the line, as last drawn; and as it was when a drag began.
+  Set<String> _hung = const {};
+  Set<String> _hungAtDrag = const {};
+  Map<String, double> _heightAtDrag = const {};
+  String? _turnedUid;
+  String? _movedUid;
   String? _bubbleId;
   bool _editingBubble = false;
   Timer? _presenceBeat;
@@ -198,9 +233,19 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
         ? 'widget_background'
         : savedTheme;
     final migrateAlbum = savedTheme == TogetherBgTheme.albumId;
+    // The tab with the background in use. Transparent sits in both: then the
+    // tab this person can use most of.
+    final current = TogetherBgTheme.byId(_bgThemeId);
+    _bgTab = !current.isNone
+        ? current.tab
+        : membershipController.hasPremiumContent
+        ? TogetherBgTab.pastel
+        : TogetherBgTab.theme;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revealBackground());
     _textColor = ddayController.textColorForRoom(id);
     _textFont = ddayController.textFontForRoom(id);
     _bubbles = ddayController.bubblesForRoom(id);
+    _signs = ddayController.signsForRoom(id);
     _widgetSize = TogetherWidgetSize.s42;
     final rooms = ddayController.items.where((e) => e.id == id);
     final room = rooms.isEmpty ? null : rooms.first;
@@ -391,7 +436,9 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
     final bubbles = _editingBubble
         ? _bubbles
         : ddayController.bubblesForRoom(id);
+    final signs = ddayController.signsForRoom(id);
     final layoutChanged =
+        _signs != signs ||
         _meX != meX ||
         _meY != meY ||
         _friendX != friendX ||
@@ -430,6 +477,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
         _textColor = color;
         _textFont = font;
         _bubbles = bubbles;
+        _signs = signs;
         if (!_bubbles.any((b) => b.id == _bubbleId)) _bubbleId = null;
         if (_focus == _DecorateFocus.friend) _scaleMe = false;
       });
@@ -499,6 +547,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
 
   @override
   void dispose() {
+    _bgScroll.dispose();
     _noticeLife?.dispose();
     _coachTyping?.cancel();
     _presenceLife?.dispose();
@@ -754,6 +803,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       shape: _shape,
       widgetSize: _widgetSize,
       bubbles: _bubbles,
+      signs: _signs,
       // Shared with the room by [_shareWithRoomInBackground] instead.
       notifyFriends: false,
       canvasW: _previewSize.width,
@@ -863,11 +913,13 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       canvasH: _previewSize.height,
       charFactor: _widgetSize.charFactor,
       saved: ddayController.crowdForRoom(room.id),
+      themeId: ddayController.bgThemeForRoom(room.id),
     );
     if (key == _placedKey && _samePlaced(_placed, next)) {
       return _applyLiveCharacters(people);
     }
     _placed = next;
+    _hung = const {};
     _placedKey = key;
     _crowdDirty = false;
     return true;
@@ -918,6 +970,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       }
       next.add(_fitPerson(person, person.x + dx, person.y + dy));
     }
+    _movedUid = uid;
     _placed = next;
     _crowdDirty = true;
     _dragTick.value++;
@@ -1005,6 +1058,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       }
       next.add(person.copyWith(rotation: degrees));
     }
+    _turnedUid = uid;
     _placed = next;
     _crowdDirty = true;
     _dragTick.value++;
@@ -1056,12 +1110,139 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
     setState(() => _textScale = next);
   }
 
+  Size get _sprite =>
+      Size(charW * _widgetSize.charFactor, charH * _widgetSize.charFactor);
+
+  /// The size [person] is drawn at (layout scale × size slider).
+  double _drawnScale(TogetherPlaced person) =>
+      person.scale * TogetherCrowdLayout.userFactor(_scaleOf(person.uid));
+
+  /// The crowd as drawn: near the washing line, feet snap onto it. [_placed]
+  /// keeps the finger's own position, so a hanging person can be pulled off.
+  List<TogetherPlaced> _shownCrowd() => TogetherProps.settle(
+    [
+      // Blocked friends are not drawn; their slot stays in the layout.
+      for (final person in _placed)
+        if (!blockedUsersController.isBlocked(person.uid)) person,
+    ],
+    themeId: _bgThemeId,
+    scaleOf: _drawnScale,
+    box: _previewSize,
+    sprite: _sprite,
+    everyone: _everyone,
+  );
+
+  /// The whole room, blocked people too.
+  Iterable<String> get _everyone => [
+    for (final person in _placed) person.uid,
+  ];
+
+  List<TogetherPeg> _crowdPegs() {
+    final pegs = TogetherProps.build(
+      _shownCrowd(),
+      themeId: _bgThemeId,
+      scaleOf: _drawnScale,
+      box: _previewSize,
+      sprite: _sprite,
+      everyone: _everyone,
+    );
+    _hung = {for (final peg in pegs) peg.uid};
+    return pegs;
+  }
+
+  TogetherPlaced _hangUp(TogetherPlaced person) => TogetherPegs.hang(
+    person,
+    scale: _drawnScale(person),
+    box: _previewSize,
+    sprite: _sprite,
+  );
+
+  /// The finger let go on the washing-line background. Turned upside down:
+  /// up on the line. Lifted to the line: turned over and hung there. Pulled
+  /// off it: back on their feet. Otherwise they stay, exactly on the line if
+  /// they were caught by it.
+  void _letGo() {
+    final turned = _turnedUid;
+    final moved = _movedUid;
+    _turnedUid = null;
+    _movedUid = null;
+    if (TogetherLunch.isOn(_bgThemeId)) {
+      // Saved where they are drawn: on their seats.
+      final seat = {for (final person in _shownCrowd()) person.uid: person.y};
+      _placed = [
+        for (final person in _placed) person.copyWith(y: seat[person.uid]),
+      ];
+      _dragTick.value++;
+      return;
+    }
+    if (!TogetherPegs.isOn(_bgThemeId)) return;
+    final onLine = {
+      for (final person in _shownCrowd())
+        if (TogetherPegs.isHanging(
+          person,
+          themeId: _bgThemeId,
+          scale: _drawnScale(person),
+          box: _previewSize,
+          sprite: _sprite,
+        ))
+          person.uid,
+    };
+    TogetherPlaced settle(TogetherPlaced person) {
+      if (person.uid != turned && person.uid != moved) return person;
+      if (onLine.contains(person.uid)) return _hangUp(person);
+      if (person.uid == turned) {
+        final upsideDown = (person.rotationDegrees - 180).abs() <= 12;
+        return upsideDown ? _hangUp(person) : person;
+      }
+      final wasHanging = _hungAtDrag.contains(person.uid);
+      // Someone big reaches the line from the floor: moving them sideways
+      // must not flip them, only lifting them does.
+      final lifted =
+          person.y - (_heightAtDrag[person.uid] ?? person.y) >=
+          TogetherPegs.reach;
+      if ((wasHanging || lifted) &&
+          TogetherPegs.touches(
+            person,
+            scale: _drawnScale(person),
+            box: _previewSize,
+            sprite: _sprite,
+          )) {
+        return _hangUp(person);
+      }
+      return wasHanging ? person.copyWith(rotation: 0) : person;
+    }
+
+    _placed = [for (final person in _placed) settle(person)];
+    _dragTick.value++;
+  }
+
+  bool _onThrone(TogetherPlaced person) =>
+      person.days.isNotEmpty && TogetherPeg.today(person.days) == 1;
+
   List<TogetherPreviewSprite> _crowdSprites() {
     final myUid = authController.viewerUid;
     return [
-      for (final person in _placed)
-        // Blocked friends are not drawn; their slot stays in the layout.
-        if (!blockedUsersController.isBlocked(person.uid))
+      for (final person in _shownCrowd())
+        if (_onThrone(person))
+          // Sits there for the day; can be picked, but not moved.
+          TogetherPreviewSprite(
+            keyId: person.uid,
+            isMe: person.uid == myUid,
+            assetPath: person.uid == myUid
+                ? _meChar.assetPath
+                : AppCharacter.byId(person.characterId).assetPath,
+            x: person.x,
+            y: person.y,
+            scale: _drawnScale(person),
+            highlight: person.uid == myUid
+                ? _focus == _DecorateFocus.me
+                : _focus == _DecorateFocus.friend &&
+                      _pickedFriendUid == person.uid,
+            onSelect: () => person.uid == myUid
+                ? _selectMe()
+                : _selectFriendMember(person.uid),
+          )
+        else
           TogetherPreviewSprite(
             keyId: person.uid,
             isMe: person.uid == myUid,
@@ -1156,7 +1337,13 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
     var moved = false;
     final placed = <TogetherPlaced>[];
     for (final person in _placed) {
-      final fitted = _fitPerson(person, person.x, person.y);
+      final onLine =
+          TogetherPegs.isOn(_bgThemeId) &&
+          person.rotationDegrees == 180 &&
+          _hung.contains(person.uid);
+      final inside = _fitPerson(person, person.x, person.y);
+      // A new size moves the feet: keep them on the line.
+      final fitted = onLine ? _hangUp(inside) : inside;
       if (fitted.x != person.x || fitted.y != person.y) moved = true;
       placed.add(fitted);
     }
@@ -1222,10 +1409,302 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
       DdayController.textOffsetMaxX.toDouble(),
     );
     _textY = (_textY + dy).clamp(
-      DdayController.textOffsetMinY.toDouble(),
+      TogetherLunch.isOn(_bgThemeId)
+          ? TogetherLunch.minTextY(_previewSize.height)
+          : DdayController.textOffsetMinY.toDouble(),
       DdayController.textOffsetMaxY.toDouble(),
     );
     _dragTick.value++;
+  }
+
+  ({String left, String right}) _signNames(TogetherSigns signs) {
+    final room = _room;
+    if (room == null) return (left: '', right: '');
+    return TogetherSignNames.forRoom(
+      room,
+      signs: signs,
+      myNickname: authController.nickname,
+    );
+  }
+
+  /// Names on the signature lines (contract backgrounds only), with a hint
+  /// on a line nobody signed yet. The hint is never on the home widget.
+  List<TogetherSignText> _signTexts(Size size) {
+    final t = AppStrings.current;
+    return TogetherSignLayout.build(
+      themeId: _bgThemeId,
+      names: _signNames(_signs),
+      everyone: switch (_room) {
+        final room? => TogetherSignNames.everyone(
+          room,
+          myNickname: authController.nickname,
+        ),
+        null => const {},
+      },
+      width: size.width,
+      height: size.height,
+      font: _textFont,
+      hint: (
+        left: t.signEmptyHint,
+        right: (_room?.friends.isEmpty ?? true)
+            ? (_bgThemeId == TogetherBgTheme.marriageId ||
+                      _bgThemeId == TogetherBgTheme.friendsId
+                  ? t.signInviteHint
+                  : t.nameInviteHint)
+            : t.signEmptyHint,
+      ),
+    );
+  }
+
+  /// A signature line was tapped: change only that side's name. Emptied, or
+  /// left as the nickname, it follows the nickname again.
+  Future<void> _editSign(bool onLeft) async {
+    _clearSelection();
+    String side(({String left, String right}) names) =>
+        onLeft ? names.left : names.right;
+    final typed = await showDialog<String>(
+      context: context,
+      builder: (_) => _SignNameDialog(initial: side(_signNames(_signs))),
+    );
+    if (typed == null || !mounted) return;
+    final name = TogetherSigns.clean(typed);
+    final nickname = side(_signNames(TogetherSigns.none));
+    // Unchanged (a nickname may be longer than a typed name can be).
+    if (typed.trim() == side(_signNames(_signs)).trim()) return;
+    _touch();
+    setState(() {
+      _signs = _signs.withName(
+        onLeft: onLeft,
+        name: name == nickname ? '' : name,
+        by: authController.viewerUid,
+      );
+    });
+    _dragTick.value++;
+    await _persist();
+  }
+
+  /// Picking a background with names or a caption at the bottom lifts the
+  /// characters standing on them, so they read right away; picking something else puts back the ones
+  /// not moved since.
+  void _pickTheme(String themeId) {
+    if (themeId == _bgThemeId) return;
+    if (TogetherPegs.isOn(_bgThemeId)) _takeDown();
+    if (TogetherLunch.isOn(_bgThemeId) || TogetherKing.isOn(_bgThemeId)) {
+      _leaveTable();
+    }
+    _putTextBack();
+    final height = _previewSize.height;
+    final clear = TogetherSignLayout.clearHeight(themeId, height);
+    if (clear != TogetherSignLayout.clearHeight(_bgThemeId, height)) {
+      final back = [for (final person in _placed) _putBack(person)];
+      _raised.clear();
+      _placed = [for (final person in back) _raise(person, clear)];
+      _crowdDirty = true;
+      _dragTick.value++;
+    }
+    _bgThemeId = themeId;
+    if (TogetherPegs.isOn(themeId)) _hangEveryone();
+    if (TogetherLunch.isOn(themeId)) _sitDown();
+    // Between the name on the blackboard and everyone's heads.
+    if (TogetherDuty.isOn(themeId) && _textY > -height * .1) {
+      _moveText(Offset(_textX, height * .04));
+    }
+    if (TogetherKing.isOn(themeId)) _beforeTheThrone();
+  }
+
+  /// The room laid out from scratch for [themeId], by uid.
+  Map<String, TogetherPlaced> _freshCrowd(String themeId) => {
+    for (final person in TogetherCrowdLayout.resolve(
+      people: [
+        for (final person in _placed)
+          TogetherCrowdPerson(uid: person.uid, characterId: person.characterId),
+      ],
+      canvasW: _previewSize.width,
+      canvasH: _previewSize.height,
+      charFactor: _widgetSize.charFactor,
+      saved: const [],
+      themeId: themeId,
+    ))
+      person.uid: person,
+  };
+
+  /// Picking the lunch table: everyone gets a seat, upright, and the cheer
+  /// text moves up to where nobody covers it.
+  void _sitDown() {
+    final height = _previewSize.height;
+    if (_textY < height * .14) {
+      _moveText(Offset(_textX, TogetherLunch.textY(height)));
+    }
+    if (_placed.isEmpty) return;
+    _beforeHanging
+      ..clear()
+      ..addAll({for (final person in _placed) person.uid: person});
+    final fresh = _freshCrowd(_bgThemeId);
+    _placed = [
+      for (final person in _placed)
+        person.copyWith(scale: fresh[person.uid]?.scale, rotation: 0),
+    ];
+    final seats = {
+      for (final person in TogetherProps.settle(
+        TogetherLunch.inRow(
+          _placed,
+          scaleOf: _drawnScale,
+          width: _previewSize.width,
+          sprite: _sprite,
+        ),
+        themeId: _bgThemeId,
+        scaleOf: _drawnScale,
+        box: _previewSize,
+        sprite: _sprite,
+      ))
+        person.uid: person,
+    };
+    _placed = [for (final person in _placed) seats[person.uid] ?? person];
+    _crowdDirty = true;
+    _dragTick.value++;
+  }
+
+  /// Picking the throne room: the cheer text goes on the banner, everyone on
+  /// the floor before it. The king is seated wherever he stands.
+  void _beforeTheThrone() {
+    final words = TextPainter(
+      text: TextSpan(
+        text: TogetherCheerLayout.wrap(
+          text: _cheerCtrl.text.trim().isNotEmpty
+              ? _cheerCtrl.text
+              : _room?.latestCheer ?? '',
+          isPixel: true,
+          textScale: _textScale.toDouble(),
+          font: _textFont,
+        ),
+        style: TogetherCheerLayout.style(
+          isPixel: true,
+          textScale: _textScale.toDouble(),
+          font: _textFont,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    _moveText(TogetherKing.text(_previewSize, words.width));
+    words.dispose();
+    if (_placed.isEmpty) return;
+    _beforeHanging
+      ..clear()
+      ..addAll({for (final person in _placed) person.uid: person});
+    final fresh = _freshCrowd(_bgThemeId);
+    _placed = TogetherKing.lineUp(
+      [
+        for (final person in _placed)
+          person.copyWith(scale: fresh[person.uid]?.scale),
+      ],
+      scaleOf: _drawnScale,
+      box: _previewSize,
+      sprite: _sprite,
+    );
+    _crowdDirty = true;
+    _dragTick.value++;
+  }
+
+  /// A background wants the cheer text at [to]; see [_putTextBack].
+  void _moveText(Offset to) {
+    _textLifted = (from: Offset(_textX, _textY), to: to);
+    _textX = to.dx;
+    _textY = to.dy;
+  }
+
+  /// The cheer text goes back to where it was before a background moved it,
+  /// unless it was moved by hand since.
+  void _putTextBack() {
+    final lifted = _textLifted;
+    if (lifted != null && (Offset(_textX, _textY) - lifted.to).distance <= 1) {
+      _textX = lifted.from.dx;
+      _textY = lifted.from.dy;
+    }
+    _textLifted = null;
+  }
+
+  /// Leaving it: back to where they stood, or to the usual rows when that is
+  /// not known (seated in an earlier visit).
+  void _leaveTable() {
+    if (_placed.isNotEmpty) {
+      final fresh = _freshCrowd('');
+      final known = _placed.every((p) => _beforeHanging.containsKey(p.uid));
+      _placed = [
+        for (final person in _placed)
+          () {
+            final usual = fresh[person.uid] ?? person;
+            final stood = known ? _beforeHanging[person.uid]! : usual;
+            return _fitPerson(
+              person.copyWith(scale: usual.scale, rotation: stood.rotation),
+              stood.x,
+              stood.y,
+            );
+          }(),
+      ];
+      _crowdDirty = true;
+      _dragTick.value++;
+    }
+    _beforeHanging.clear();
+  }
+
+  /// Picking the washing line hangs the whole room up on it.
+  void _hangEveryone() {
+    if (_placed.isEmpty) return;
+    _beforeHanging
+      ..clear()
+      ..addAll({for (final person in _placed) person.uid: person});
+    final hung = {
+      for (final person in TogetherPegs.hangAll(
+        _shownCrowd(),
+        scaleOf: _drawnScale,
+        box: _previewSize,
+        sprite: _sprite,
+      ))
+        person.uid: person,
+    };
+    _placed = [for (final person in _placed) hung[person.uid] ?? person];
+    _crowdDirty = true;
+    _dragTick.value++;
+  }
+
+  /// Leaving it: whoever still hangs goes back to where they stood, or down
+  /// to the floor when that is not known (hung in an earlier visit).
+  void _takeDown() {
+    final onLine = {for (final peg in _crowdPegs()) peg.uid};
+    _hung = const {};
+    if (onLine.isNotEmpty) {
+      _placed = [
+        for (final person in _placed)
+          if (!onLine.contains(person.uid))
+            person
+          else
+            () {
+              final stood = _beforeHanging[person.uid];
+              return _fitPerson(
+                person.copyWith(rotation: stood?.rotation ?? 0),
+                stood?.x ?? person.x,
+                stood?.y ?? 0,
+              );
+            }(),
+      ];
+      _crowdDirty = true;
+      _dragTick.value++;
+    }
+    _beforeHanging.clear();
+  }
+
+  TogetherPlaced _raise(TogetherPlaced person, double clear) {
+    if (clear <= 0 || person.y >= clear) return person;
+    final up = _fitPerson(person, person.x, clear);
+    _raised[person.uid] = (from: person.y, to: up.y);
+    return up;
+  }
+
+  TogetherPlaced _putBack(TogetherPlaced person) {
+    final move = _raised[person.uid];
+    if (move == null || (person.y - move.to).abs() > 1) return person;
+    return _fitPerson(person, person.x, move.from);
   }
 
   /// Paid subscription or the share unlock. The free trial does not count.
@@ -1847,6 +2326,46 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
     );
   }
 
+  /// A background taken out of the app shows as transparent.
+  String get _selectedBgId => TogetherBgTheme.byId(_bgThemeId).id;
+
+  bool _isBgLocked(TogetherBgTheme theme) =>
+      !membershipController.hasPremiumContent &&
+      TogetherBgTheme.requiresPremium(theme);
+
+  Future<void> _chooseBackground(TogetherBgTheme theme) async {
+    if (_isBgLocked(theme)) {
+      await _showPremiumLock();
+      return;
+    }
+    _clearSelection();
+    setState(() => _pickTheme(theme.id));
+    unawaited(_persist());
+    // iPhone: transparent or a see-through pastel with no home photo yet →
+    // explain and offer to add.
+    if (TogetherBgTheme.isSeeThrough(theme.id) &&
+        IosFakeWallpaper.isIOS &&
+        _iosWallpaperPath == null) {
+      await _offerIosFakeWallpaper();
+    }
+  }
+
+  /// Scrolls the row so the background in use is in sight.
+  void _revealBackground() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_bgScroll.hasClients) return;
+      final at = TogetherBgTheme.inTab(
+        _bgTab,
+      ).indexWhere((t) => t.id == _selectedBgId);
+      _bgScroll.jumpTo(
+        ((at - 1) * (_bgTileWidth + 10)).clamp(
+          0.0,
+          _bgScroll.position.maxScrollExtent,
+        ),
+      );
+    });
+  }
+
   Widget _bgChoice({
     required bool selected,
     required Color accent,
@@ -2146,11 +2665,7 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                 ]),
                 builder: (context, _) {
                   final isPremium = membershipController.hasPremiumContent;
-                  // Paid pastel backgrounds lead for subscribers and during
-                  // the free trial; otherwise the free ones lead.
-                  final bgChoices = TogetherBgTheme.ordered(
-                    pastelFirst: isPremium,
-                  );
+                  final bgChoices = TogetherBgTheme.inTab(_bgTab);
                   final live = _room;
                   final liveHasFriend = live?.hasFriend ?? false;
                   final liveFriendId = live?.friendCharacterId;
@@ -2198,6 +2713,9 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                                     friendY: _friendY,
                                     crowd: _crowdSprites(),
                                     bubbles: _bubbleSprites(),
+                                    signs: _signTexts(previewSize),
+                                    pegs: _crowdPegs(),
+                                    onSignTap: _editSign,
                                     textX: _textX,
                                     textY: _textY,
                                     textRotation: _textRotation,
@@ -2254,9 +2772,17 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                                     highlightText:
                                         _focus == _DecorateFocus.text,
                                     onBlankTap: _clearSelection,
-                                    onDragStart: () => _setDragging(true),
+                                    onDragStart: () {
+                                      _hungAtDrag = _hung;
+                                      _heightAtDrag = {
+                                        for (final person in _placed)
+                                          person.uid: person.y,
+                                      };
+                                      _setDragging(true);
+                                    },
                                     onDragEnd: () {
                                       _setDragging(false);
+                                      _letGo();
                                       _persist();
                                     },
                                   );
@@ -2429,75 +2955,39 @@ class _DdayWidgetDecorateScreenState extends State<DdayWidgetDecorateScreen> {
                                 ),
                               ),
                               const SizedBox(height: 10),
+                              TogetherBgTabs(
+                                tab: _bgTab,
+                                onChanged: (tab) {
+                                  setState(() => _bgTab = tab);
+                                  _revealBackground();
+                                },
+                              ),
+                              const SizedBox(height: 10),
                               SizedBox(
-                                height: 72,
+                                height: _bgTileWidth / TogetherBgTile.ratio,
                                 child: ListView.separated(
+                                  controller: _bgScroll,
                                   scrollDirection: Axis.horizontal,
                                   physics: const BouncingScrollPhysics(),
-                                  // Transparent, then the backgrounds. Speech
-                                  // bubbles and stickers live under 꾸미기.
+                                  // Transparent, then the tab's backgrounds.
+                                  // Bubbles and stickers live under 꾸미기.
                                   itemCount: bgChoices.length,
                                   separatorBuilder: (_, _) =>
                                       const SizedBox(width: 10),
-                                  itemBuilder: (context, index) {
-                                    final theme = bgChoices[index];
-                                    final locked =
-                                        !isPremium &&
-                                        TogetherBgTheme.requiresPremium(theme);
-                                    return _bgChoice(
-                                      selected: _bgThemeId == theme.id,
-                                      accent: palette.accent,
-                                      locked: locked,
-                                      onTap: () async {
-                                        if (locked) {
-                                          _showPremiumLock();
-                                          return;
-                                        }
-                                        _clearSelection();
-                                        setState(() => _bgThemeId = theme.id);
-                                        _persist();
-                                        // iPhone: transparent or a see-through pastel with
-                                        // no home photo yet → explain and offer to add.
-                                        if (TogetherBgTheme.isSeeThrough(
-                                              theme.id,
-                                            ) &&
-                                            IosFakeWallpaper.isIOS &&
-                                            _iosWallpaperPath == null) {
-                                          await _offerIosFakeWallpaper();
-                                        }
-                                      },
-                                      child: theme.isNone
-                                          ? Center(
-                                              child: Text(
-                                                t.ddayDecorateBgNone,
-                                                textAlign: TextAlign.center,
-                                                style: AppTheme.body.copyWith(
-                                                  fontFamily: 'Galmuri',
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: const Color(
-                                                    0xFF5B6B8C,
-                                                  ),
-                                                ),
-                                              ),
-                                            )
-                                          : Image.asset(
-                                              theme.assetPath,
-                                              width: 72,
-                                              height: 72,
-                                              fit: BoxFit.cover,
-                                              cacheWidth:
-                                                  (72 *
-                                                          MediaQuery.devicePixelRatioOf(
-                                                            context,
-                                                          ))
-                                                      .round(),
-                                              gaplessPlayback: true,
-                                              filterQuality: FilterQuality.none,
-                                              isAntiAlias: false,
-                                            ),
-                                    );
-                                  },
+                                  itemBuilder: (context, index) =>
+                                      TogetherBgTile(
+                                        key: ValueKey(
+                                          'bg-${bgChoices[index].id}',
+                                        ),
+                                        theme: bgChoices[index],
+                                        width: _bgTileWidth,
+                                        selected:
+                                            _selectedBgId ==
+                                            bgChoices[index].id,
+                                        locked: _isBgLocked(bgChoices[index]),
+                                        onTap: () =>
+                                            _chooseBackground(bgChoices[index]),
+                                      ),
                                 ),
                               ),
                               // iPhone, "투명" or a see-through pastel picked: the home photo + change button.
@@ -3169,4 +3659,58 @@ class _MiniCheckerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Types one name for a contract's signature line. Pops the text, or null
+/// when cancelled.
+class _SignNameDialog extends StatefulWidget {
+  const _SignNameDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_SignNameDialog> createState() => _SignNameDialogState();
+}
+
+class _SignNameDialogState extends State<_SignNameDialog> {
+  late final _name = TextEditingController(text: widget.initial)
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.initial.length,
+    );
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppStrings.current;
+    return AlertDialog(
+      title: Text(t.signEditTitle),
+      content: TextField(
+        controller: _name,
+        autofocus: true,
+        maxLength: TogetherSigns.maxLength,
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(
+          helperText: t.signEditHelp,
+          helperMaxLines: 2,
+        ),
+        onSubmitted: (text) => Navigator.pop(context, text),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t.cancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _name.text),
+          child: Text(t.save),
+        ),
+      ],
+    );
+  }
 }

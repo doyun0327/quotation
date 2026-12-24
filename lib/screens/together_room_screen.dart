@@ -7,6 +7,9 @@ import 'package:quotation/data/character_controller.dart';
 import 'package:quotation/data/dday_controller.dart';
 import 'package:quotation/data/dday_friend_models.dart';
 import 'package:quotation/data/together_crowd_layout.dart';
+import 'package:quotation/data/together_sign_names.dart';
+import 'package:quotation/data/together_props.dart';
+import 'package:quotation/data/together_signs.dart';
 import 'package:quotation/data/together_editing.dart';
 import 'package:quotation/data/together_guide.dart';
 import 'package:quotation/data/home_widget_sync.dart';
@@ -705,18 +708,33 @@ class _RoomWidgetPreviewState extends State<_RoomWidgetPreview> {
       hostUid: room.cloudOwnerUid,
       friends: room.friends,
     );
-    final placed = TogetherCrowdLayout.withUserScale(
+    final themeId = ddayController.bgThemeForRoom(room.id);
+    final sprite = Size(72 * charBase, 96 * charBase);
+    final everyone = TogetherCrowdLayout.withUserScale(
       placed: TogetherCrowdLayout.resolve(
         people: people,
         canvasW: previewSize.width,
         canvasH: previewSize.height,
         charFactor: charBase,
         saved: ddayController.crowdForRoom(room.id),
+        themeId: themeId,
       ),
       myUid: authController.viewerUid,
       meScale: ddayController.charScaleForRoom(room.id),
       friendScale: ddayController.friendScaleForRoom(room.id),
       saved: TogetherCrowdLayout.scalesOf(ddayController.crowdForRoom(room.id)),
+    );
+    final placed = TogetherProps.settle(
+      [
+        // Blocked friends are not drawn on my widget.
+        for (final slot in everyone)
+          if (!blockedUsersController.isBlocked(slot.uid)) slot,
+      ],
+      themeId: themeId,
+      scaleOf: (person) => person.scale,
+      box: previewSize,
+      sprite: sprite,
+      everyone: [for (final person in people) person.uid],
     );
 
     return Material(
@@ -744,19 +762,17 @@ class _RoomWidgetPreviewState extends State<_RoomWidgetPreview> {
               friendY: friendY,
               crowd: [
                 for (final slot in placed)
-                  // Blocked friends are not drawn on my widget.
-                  if (!blockedUsersController.isBlocked(slot.uid))
-                    TogetherPreviewSprite(
-                      keyId: slot.uid,
-                      isMe: slot.uid == authController.viewerUid,
-                      assetPath: slot.uid == authController.viewerUid
-                          ? ddayController.meCharacterForRoom(room.id).assetPath
-                          : AppCharacter.byId(slot.characterId).assetPath,
-                      x: slot.x,
-                      y: slot.y,
-                      scale: slot.scale,
-                      rotation: slot.rotation,
-                    ),
+                  TogetherPreviewSprite(
+                    keyId: slot.uid,
+                    isMe: slot.uid == authController.viewerUid,
+                    assetPath: slot.uid == authController.viewerUid
+                        ? ddayController.meCharacterForRoom(room.id).assetPath
+                        : AppCharacter.byId(slot.characterId).assetPath,
+                    x: slot.x,
+                    y: slot.y,
+                    scale: slot.scale,
+                    rotation: slot.rotation,
+                  ),
               ],
               bubbles: [
                 for (final bubble in blockedUsersController.visibleBubbles(
@@ -765,6 +781,29 @@ class _RoomWidgetPreviewState extends State<_RoomWidgetPreview> {
                 ))
                   TogetherPreviewBubble(bubble: bubble),
               ],
+              pegs: TogetherProps.build(
+                placed,
+                themeId: themeId,
+                scaleOf: (person) => person.scale,
+                box: previewSize,
+                sprite: sprite,
+                everyone: [for (final person in people) person.uid],
+              ),
+              signs: TogetherSignLayout.build(
+                themeId: ddayController.bgThemeForRoom(room.id),
+                names: TogetherSignNames.forRoom(
+                  room,
+                  signs: ddayController.signsForRoom(room.id),
+                  myNickname: authController.nickname,
+                ),
+                everyone: TogetherSignNames.everyone(
+                  room,
+                  myNickname: authController.nickname,
+                ),
+                width: previewSize.width,
+                height: previewSize.height,
+                font: ddayController.textFontForRoom(room.id),
+              ),
               textX: textX,
               textY: textY,
               textRotation: ddayController

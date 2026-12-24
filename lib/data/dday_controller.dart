@@ -10,6 +10,7 @@ import 'package:quotation/data/home_widget_sync.dart';
 import 'package:quotation/data/membership_controller.dart';
 import 'package:quotation/data/together_bg_themes.dart';
 import 'package:quotation/data/together_bubble.dart';
+import 'package:quotation/data/together_signs.dart';
 import 'package:quotation/data/together_crowd_layout.dart';
 import 'package:quotation/data/widget_album_background.dart';
 import 'package:quotation/data/widget_fonts.dart';
@@ -279,6 +280,7 @@ class _RoomOffsets {
     this.crowdKey = '',
     this.crowd = const [],
     this.bubbles = const [],
+    this.signs = TogetherSigns.none,
     this.paidLooks = const {},
     this.editedAt = 0,
   });
@@ -307,6 +309,9 @@ class _RoomOffsets {
   final String crowdKey;
   final List<TogetherCrowdSaved> crowd;
   final List<TogetherBubble> bubbles;
+
+  /// Names typed on a contract background; kept while another is picked.
+  final TogetherSigns signs;
 
   /// Premium looks ([PaidLook] keys) last picked by a paying subscriber.
   /// Those stay visible to everyone in the room, subscribed or not.
@@ -349,6 +354,7 @@ class _RoomOffsets {
           },
       ],
     if (bubbles.isNotEmpty) 'bubbles': [for (final b in bubbles) b.toJson()],
+    if (!signs.isEmpty) 'signs': signs.toJson(),
     if (paidLooks.isNotEmpty) 'paidLooks': paidLooks.toList(),
     if (editedAt > 0) 'editedAt': editedAt,
   };
@@ -385,6 +391,7 @@ class _RoomOffsets {
       crowdKey: json['crowdKey'] as String? ?? '',
       crowd: _crowdFromJson(json['crowd']),
       bubbles: TogetherBubble.listFromJson(json['bubbles']),
+      signs: TogetherSigns.fromJson(json['signs']),
       paidLooks: PaidLook.parse(json['paidLooks']) ?? const {},
       editedAt: (json['editedAt'] as num?)?.toInt() ?? 0,
     );
@@ -432,6 +439,7 @@ class _RoomOffsets {
     String? crowdKey,
     List<TogetherCrowdSaved>? crowd,
     List<TogetherBubble>? bubbles,
+    TogetherSigns? signs,
     Set<String>? paidLooks,
     int? editedAt,
   }) {
@@ -458,6 +466,7 @@ class _RoomOffsets {
       crowdKey: crowdKey ?? this.crowdKey,
       crowd: crowd ?? this.crowd,
       bubbles: bubbles ?? this.bubbles,
+      signs: signs ?? this.signs,
       paidLooks: paidLooks ?? this.paidLooks,
       editedAt: editedAt ?? this.editedAt,
     );
@@ -813,6 +822,7 @@ class DdayController extends ChangeNotifier {
       crowdKey: o.crowdKey,
       crowd: o.crowd,
       bubbles: o.bubbles,
+      signs: o.signs,
       paidLooks: o.paidLooks,
     );
   }
@@ -874,6 +884,8 @@ class DdayController extends ChangeNotifier {
   List<TogetherBubble> bubblesForRoom(String roomId) =>
       _offsetsForRoom(roomId).bubbles;
 
+  TogetherSigns signsForRoom(String roomId) => _offsetsForRoom(roomId).signs;
+
   /// Saved looks as picked, before any free fallback. This is what the room
   /// shares, so a free member saving never wipes a subscriber's picks.
   ({
@@ -931,6 +943,7 @@ class DdayController extends ChangeNotifier {
     String? crowdKey,
     List<TogetherCrowdSaved>? crowd,
     List<TogetherBubble>? bubbles,
+    TogetherSigns? signs,
     Set<String>? paidLooks,
   }) async {
     final targetId = roomId ?? widgetDday?.id;
@@ -972,6 +985,7 @@ class DdayController extends ChangeNotifier {
       crowdKey: crowdKey,
       crowd: crowd,
       bubbles: bubbles,
+      signs: signs,
     );
     final next = draft.copyWith(
       paidLooks: fromCloud
@@ -998,6 +1012,7 @@ class DdayController extends ChangeNotifier {
         cur.widgetSize == next.widgetSize &&
         _sameCrowd(cur, next) &&
         TogetherBubble.sameList(cur.bubbles, next.bubbles) &&
+        cur.signs == next.signs &&
         setEquals(cur.paidLooks, next.paidLooks);
     if (same) {
       if (!fromCloud && notifyFriends) {

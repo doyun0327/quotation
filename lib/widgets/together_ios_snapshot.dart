@@ -1,12 +1,15 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:quotation/widgets/film_look.dart';
 import 'package:quotation/widgets/polaroid_frame.dart';
 import 'package:flutter/material.dart';
 import 'package:quotation/data/together_bg_themes.dart';
 import 'package:quotation/data/together_bubble.dart';
 import 'package:quotation/data/together_cheer_layout.dart';
 import 'package:quotation/data/together_crowd_layout.dart';
+import 'package:quotation/data/together_pegs.dart';
+import 'package:quotation/data/together_signs.dart';
 import 'package:quotation/data/together_sticker.dart';
 import 'package:quotation/data/widget_fonts.dart';
 import 'package:quotation/widgets/together_bubble_view.dart';
@@ -33,7 +36,10 @@ class TogetherIosSnapshot extends StatelessWidget {
     required this.textFont,
     required this.cornerRadius,
     this.bgFramed = false,
+    this.filmOverlay,
     this.bubbles = const [],
+    this.signs = const [],
+    this.pegs = const [],
     this.stickerImages = const {},
 
     /// When false (home widget “투명”), leave clear so SwiftUI
@@ -63,7 +69,16 @@ class TogetherIosSnapshot extends StatelessWidget {
 
   /// The background is the polaroid: draw its frame (see [PolaroidFrame]).
   final bool bgFramed;
+
+  /// The background is the film photo: its decoded [FilmLook.overlay].
+  final ui.Image? filmOverlay;
   final List<TogetherBubble> bubbles;
+
+  /// Names on a contract background, above the characters.
+  final List<TogetherSignText> signs;
+
+  /// Clothes pegs; their pictures are in [stickerImages].
+  final List<TogetherPeg> pegs;
 
   /// Decoded sticker pictures by asset path (assets do not load in time
   /// off-screen).
@@ -148,15 +163,48 @@ class TogetherIosSnapshot extends StatelessWidget {
                   angle: slot.rotation * math.pi / 180,
                   child: images[slot.characterId] == null
                       ? const SizedBox.shrink()
-                      : RawImage(
-                          image: images[slot.characterId],
-                          fit: BoxFit.contain,
-                          filterQuality: isPixel && slot.rotation % 90 == 0
-                              ? FilterQuality.none
-                              : FilterQuality.medium,
+                      : _developed(
+                          RawImage(
+                            image: images[slot.characterId],
+                            fit: BoxFit.contain,
+                            filterQuality: isPixel && slot.rotation % 90 == 0
+                                ? FilterQuality.none
+                                : FilterQuality.medium,
+                          ),
                         ),
                 ),
               ),
+            for (final sign in signs)
+              Positioned(
+                left: sign.center.dx - sign.size.width / 2,
+                top: sign.center.dy - sign.size.height / 2,
+                child: TogetherSignView(sign: sign, font: textFont),
+              ),
+            if (filmOverlay != null)
+              RawImage(
+                image: filmOverlay,
+                fit: BoxFit.fill,
+                filterQuality: isPixel
+                    ? FilterQuality.none
+                    : FilterQuality.medium,
+              ),
+            for (final peg in pegs)
+              if (stickerImages[peg.asset] != null)
+                Positioned.fromRect(
+                  rect: Rect.fromCenter(
+                    center: peg.center,
+                    width: peg.size.width,
+                    height: peg.size.height,
+                  ),
+                  child: Transform.rotate(
+                    angle: peg.rotation * math.pi / 180,
+                    child: RawImage(
+                      image: stickerImages[peg.asset],
+                      fit: BoxFit.fill,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  ),
+                ),
             for (final bubble in bubbles)
               Positioned(
                 left: TogetherBubbleLayout.topLeft(
@@ -202,6 +250,10 @@ class TogetherIosSnapshot extends StatelessWidget {
       ),
     );
   }
+
+  Widget _developed(Widget art) => filmOverlay == null
+      ? art
+      : ColorFiltered(colorFilter: FilmLook.filter, child: art);
 
   Size _bubbleBox(TogetherBubble bubble) => TogetherBubbleLayout.size(
     bubble.text,

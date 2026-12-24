@@ -25,7 +25,7 @@ abstract final class IosFakeWallpaper {
 
   /// Soft blank home stand-in bundled for iPhone transparent testing.
   static const blankHomeAsset =
-      'assets/images/widgetbackground/ios_blank_home.png';
+      'assets/images/widgetbackground/ios_blank_home.webp';
 
   static bool get isIOS =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
@@ -190,11 +190,11 @@ abstract final class IosFakeWallpaper {
 
   /// Example pictures for the intro popup (made from [blankHomeAsset]).
   static const exampleCaptureAsset =
-      'assets/images/widgetbackground/ios_capture_example.png';
+      'assets/images/widgetbackground/ios_capture_example.webp';
   static const exampleBeforeAsset =
-      'assets/images/widgetbackground/ios_transparent_before.png';
+      'assets/images/widgetbackground/ios_transparent_before.webp';
   static const exampleAfterAsset =
-      'assets/images/widgetbackground/ios_transparent_after.png';
+      'assets/images/widgetbackground/ios_transparent_after.webp';
 
   /// First Together visit on iPhone with no photo yet, shown once.
   static Future<bool> shouldShowIntro([String? roomId]) async {

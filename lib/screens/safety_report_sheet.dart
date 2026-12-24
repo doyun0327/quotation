@@ -99,6 +99,7 @@ class _SafetyReportSheetState extends State<_SafetyReportSheet> {
         uid != null && uid.isNotEmpty && authController.myIds.contains(uid);
     String? nameOf(String uid) =>
         friends.where((f) => f.uid == uid).firstOrNull?.displayName?.trim();
+    final signs = ddayController.signsForRoom(room.id);
     return [
       if (_canReport(cheer))
         _ReportTarget(
@@ -122,6 +123,21 @@ class _SafetyReportSheetState extends State<_SafetyReportSheet> {
             authorUid: bubble.authorUid,
             authorName: nameOf(bubble.authorUid),
             bubble: bubble,
+          ),
+      for (final (text, by) in [
+        (signs.left, signs.leftBy),
+        (signs.right, signs.rightBy),
+      ])
+        if (text.isNotEmpty &&
+            !mine(by) &&
+            !blockedUsersController.hidesSign(room.id, text, by: by))
+          _ReportTarget(
+            key: 'sign:$text',
+            type: 'sign',
+            label: t.safetyKindSign,
+            text: text,
+            authorUid: by,
+            authorName: nameOf(by),
           ),
       for (final friend in friends)
         if ((friend.displayName?.trim() ?? '').isNotEmpty)
@@ -187,6 +203,9 @@ class _SafetyReportSheetState extends State<_SafetyReportSheet> {
         text: target.text,
       );
       await ddayController.setRoomCheer(room.id, '');
+      await HomeWidgetSync.syncDday();
+    } else if (target.type == 'sign') {
+      await blockedUsersController.hideSign(room.id, target.text);
       await HomeWidgetSync.syncDday();
     } else if (target.bubble != null) {
       await blockedUsersController.hideBubble(room.id, target.bubble!);

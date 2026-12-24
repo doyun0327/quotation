@@ -60,6 +60,8 @@ class _NicknameDialogState extends State<_NicknameDialog> {
     }
     // Name tag on the home character widget.
     unawaited(HomeWidgetSync.syncCharacter());
+    // Signature on the Together widget's contract backgrounds.
+    unawaited(HomeWidgetSync.syncDday());
     // Confirm edits from settings; the first-run prompt needs no toast.
     if (!widget.requiredName) {
       ScaffoldMessenger.of(context)

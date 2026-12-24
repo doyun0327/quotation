@@ -1,7 +1,10 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:quotation/data/character_controller.dart';
 import 'package:quotation/data/dday_friend_models.dart';
+import 'package:quotation/data/together_king.dart';
+import 'package:quotation/data/together_lunch.dart';
 
 /// [scale] is that person's size slider in percent; 0 when the layout came
 /// from an app that only knew one size for me and one for every friend.
@@ -30,6 +33,8 @@ class TogetherPlaced {
     required this.y,
     required this.scale,
     this.rotation = 0,
+    this.places = const [],
+    this.days = const [],
   });
 
   final String uid;
@@ -45,6 +50,13 @@ class TogetherPlaced {
   /// Clockwise degrees. Only the widget decorator edits this.
   final double rotation;
 
+  /// Someone who changes places from day to day (TogetherKing): where they
+  /// can be, and which of it each day of the cycle is, counted like
+  /// TogetherPeg.today. The rest of this is today's. Set last of all: moving
+  /// them ([copyWith]) drops it.
+  final List<TogetherPlaced> places;
+  final List<int> days;
+
   int get rotationDegrees {
     final n = rotation.round() % 360;
     return n < 0 ? n + 360 : n;
@@ -55,13 +67,14 @@ class TogetherPlaced {
     double? x,
     double? y,
     double? rotation,
+    double? scale,
   }) {
     return TogetherPlaced(
       uid: uid,
       characterId: characterId ?? this.characterId,
       x: x ?? this.x,
       y: y ?? this.y,
-      scale: scale,
+      scale: scale ?? this.scale,
       rotation: rotation ?? this.rotation,
     );
   }
@@ -146,13 +159,44 @@ abstract final class TogetherCrowdLayout {
     return people;
   }
 
+  /// [themeId]: at lunch everyone sits in one row (see [TogetherLunch]),
+  /// before the king left of the throne (see [TogetherKing]).
   static List<TogetherPlaced> resolve({
     required List<TogetherCrowdPerson> people,
     required double canvasW,
     required double canvasH,
     double charFactor = 1,
     required List<TogetherCrowdSaved> saved,
+    String themeId = '',
   }) {
+    if (TogetherLunch.isOn(themeId)) {
+      return TogetherLunch.arrange(
+        resolve(
+          people: people,
+          canvasW: canvasW,
+          canvasH: canvasH,
+          charFactor: charFactor,
+          saved: saved,
+        ),
+        saved: {for (final slot in saved) slot.uid},
+        width: canvasW,
+        sprite: const Size(baseW, baseH) * charFactor.clamp(0.7, 1.2),
+      );
+    }
+    if (TogetherKing.isOn(themeId)) {
+      return TogetherKing.arrange(
+        resolve(
+          people: people,
+          canvasW: canvasW,
+          canvasH: canvasH,
+          charFactor: charFactor,
+          saved: saved,
+        ),
+        saved: {for (final slot in saved) slot.uid},
+        box: Size(canvasW, canvasH),
+        sprite: const Size(baseW, baseH) * charFactor.clamp(0.7, 1.2),
+      );
+    }
     if (people.isEmpty || canvasW < 40 || canvasH < 40) return const [];
     final byUid = {for (final slot in saved) slot.uid: slot};
     final known = [
@@ -317,13 +361,22 @@ abstract final class TogetherCrowdLayout {
           'id': slot.characterId,
           // Android draws this file; its own id table can lag behind ours.
           'asset': AppCharacter.byId(slot.characterId).assetPath,
-          'x': slot.x.round(),
-          'y': slot.y.round(),
-          's': (slot.scale * 100).round().clamp(4, 400),
-          'r': slot.rotationDegrees,
+          ..._widgetPlace(slot),
+          // Android picks today's place itself.
+          if (slot.days.isNotEmpty) ...{
+            'of': [for (final place in slot.places) _widgetPlace(place)],
+            'days': slot.days,
+          },
         },
     ];
   }
+
+  static Map<String, Object> _widgetPlace(TogetherPlaced slot) => {
+    'x': slot.x.round(),
+    'y': slot.y.round(),
+    's': (slot.scale * 100).round().clamp(4, 400),
+    'r': slot.rotationDegrees,
+  };
 
   static List<TogetherPlaced> place({
     required List<TogetherCrowdPerson> people,

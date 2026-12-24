@@ -1,5 +1,7 @@
 package com.quotation.quotation
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -24,6 +26,7 @@ import android.widget.RemoteViews
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Calendar
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -58,7 +61,9 @@ open class DdayWidgetProvider : HomeWidgetProvider() {
 
   override fun onReceive(context: Context, intent: Intent) {
     val action = intent.action
-    if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+    if (action == Intent.ACTION_BOOT_COMPLETED ||
+        action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+        action == ACTION_NEW_DAY) {
       val manager = AppWidgetManager.getInstance(context)
       val ids = manager.getAppWidgetIds(ComponentName(context, javaClass))
       if (ids.isNotEmpty()) onUpdate(context, manager, ids)
@@ -77,6 +82,31 @@ open class DdayWidgetProvider : HomeWidgetProvider() {
       deleteTogetherImages(context, id)
     }
     writeBindings(prefs, bindings).apply()
+  }
+
+  /**
+   * Redraws just after midnight, for the date on the film background and
+   * the day's weights at the gym. Not exact and does not wake the phone: a
+   * sleeping screen shows neither.
+   */
+  private fun scheduleNewDay(context: Context) {
+    val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+    val at =
+        Calendar.getInstance().apply {
+          add(Calendar.DAY_OF_YEAR, 1)
+          set(Calendar.HOUR_OF_DAY, 0)
+          set(Calendar.MINUTE, 0)
+          set(Calendar.SECOND, 1)
+          set(Calendar.MILLISECOND, 0)
+        }
+    val pending =
+        PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, javaClass).setAction(ACTION_NEW_DAY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    alarms.set(AlarmManager.RTC, at.timeInMillis, pending)
   }
 
   private fun updateOne(
@@ -121,6 +151,7 @@ open class DdayWidgetProvider : HomeWidgetProvider() {
     val friendId = roomStr(room, "friend", readString(widgetData, "ddayCharFriend"))
     val chars = room?.optJSONArray("chars") ?: JSONArray()
     val bubbles = room?.optJSONArray("bubbles") ?: JSONArray()
+    val signs = room?.optJSONArray("signs") ?: JSONArray()
     val style = readString(widgetData, "visualStyle").ifBlank { "pixel" }
     val meOffsetX = roomInt(room, "meX", readInt(widgetData, "ddayMeOffsetX", 0))
     val meOffsetY = roomInt(room, "meY", readInt(widgetData, "ddayMeOffsetY", 0))
@@ -143,6 +174,7 @@ open class DdayWidgetProvider : HomeWidgetProvider() {
             default = 0xFFF26B8A.toInt(),
         )
     val isPixel = style != "clean"
+    if (DdayWidgetVisuals.changesDaily(bubbles, signs)) scheduleNewDay(context)
 
     val composite =
         DdayWidgetVisuals.buildTogetherWidgetBitmap(
@@ -170,6 +202,7 @@ open class DdayWidgetProvider : HomeWidgetProvider() {
             sizeCharFactor = DdayWidgetVisuals.charFactor(sizeId),
             chars = chars,
             bubbles = bubbles,
+            signs = signs,
             pixelsPerDp = DdayWidgetVisuals.WIDGET_PIXELS_PER_DP,
         )
 
@@ -253,6 +286,7 @@ open class DdayWidgetProvider : HomeWidgetProvider() {
     val friendId = roomStr(room, "friend", readString(prefs, "ddayCharFriend"))
     val chars = room?.optJSONArray("chars") ?: JSONArray()
     val bubbles = room?.optJSONArray("bubbles") ?: JSONArray()
+    val signs = room?.optJSONArray("signs") ?: JSONArray()
     val style = readString(prefs, "visualStyle").ifBlank { "pixel" }
     val meOffsetX = roomInt(room, "meX", readInt(prefs, "ddayMeOffsetX", 0))
     val meOffsetY = roomInt(room, "meY", readInt(prefs, "ddayMeOffsetY", 0))
@@ -302,6 +336,7 @@ open class DdayWidgetProvider : HomeWidgetProvider() {
             sizeCharFactor = DdayWidgetVisuals.charFactor(normalized),
             chars = chars,
             bubbles = bubbles,
+            signs = signs,
         )
     val preview = scaleForPinSheet(bitmap, isPixel)
     return wrapPinPreview(context, preview, canvasW, canvasH)
@@ -603,6 +638,7 @@ open class DdayWidgetProvider : HomeWidgetProvider() {
   }
 
   companion object {
+    private const val ACTION_NEW_DAY = "com.quotation.quotation.ACTION_TOGETHER_NEW_DAY"
     private const val TAG = "DdayWidget"
   }
 

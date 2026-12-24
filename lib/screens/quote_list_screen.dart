@@ -148,6 +148,14 @@ class _QuoteListScreenState extends State<QuoteListScreen> {
       if (byteData == null) return;
 
       final dir = await getTemporaryDirectory();
+      // Pictures of earlier shares are done with; do not let them pile up.
+      for (final old in dir.listSync().whereType<File>()) {
+        final name = old.uri.pathSegments.last;
+        if (!name.startsWith('daily_word_') || !name.endsWith('.png')) continue;
+        try {
+          old.deleteSync();
+        } catch (_) {}
+      }
       final file = File(
         '${dir.path}/daily_word_${DateTime.now().millisecondsSinceEpoch}.png',
       );

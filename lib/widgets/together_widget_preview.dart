@@ -4,7 +4,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:quotation/widgets/film_look.dart';
 import 'package:quotation/widgets/polaroid_frame.dart';
+import 'package:quotation/data/together_pegs.dart';
+import 'package:quotation/data/together_signs.dart';
 import 'package:quotation/data/together_sticker.dart';
 import 'package:quotation/data/character_art_insets.dart';
 import 'package:quotation/data/character_controller.dart';
@@ -178,6 +181,9 @@ class TogetherWidgetPreview extends StatelessWidget {
     this.onBlankTap,
     this.crowd,
     this.bubbles = const [],
+    this.signs = const [],
+    this.pegs = const [],
+    this.onSignTap,
   });
 
   final double width;
@@ -253,6 +259,15 @@ class TogetherWidgetPreview extends StatelessWidget {
 
   /// Drawn above the characters, same as the home widget.
   final List<TogetherPreviewBubble> bubbles;
+
+  /// Names on a contract background's signature lines, above the characters.
+  final List<TogetherSignText> signs;
+
+  /// Clothes pegs over the feet of whoever hangs from the washing line.
+  final List<TogetherPeg> pegs;
+
+  /// Decorator: the left or right signature line was tapped.
+  final void Function(bool onLeft)? onSignTap;
 
   /// Same dp as the home widget: measured launcher cell, else One UI span.
   static Size sizeForShape(
@@ -847,7 +862,53 @@ class TogetherWidgetPreview extends StatelessWidget {
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    ...spriteLayer(art: true),
+                    if (FilmLook.isOn(bgAssetPath))
+                      Positioned.fill(
+                        child: ColorFiltered(
+                          colorFilter: FilmLook.filter,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: spriteLayer(art: true),
+                          ),
+                        ),
+                      )
+                    else
+                      ...spriteLayer(art: true),
+                    for (final sign in signs)
+                      Positioned(
+                        left: sign.center.dx - sign.size.width / 2,
+                        top: sign.center.dy - sign.size.height / 2,
+                        child: TogetherSignView(sign: sign, font: textFont),
+                      ),
+                    if (FilmLook.isOn(bgAssetPath))
+                      Positioned.fill(
+                        child: Image.asset(
+                          FilmLook.overlay,
+                          fit: BoxFit.fill,
+                          filterQuality: isPixel
+                              ? FilterQuality.none
+                              : FilterQuality.medium,
+                          gaplessPlayback: true,
+                        ),
+                      ),
+                    for (final peg in pegs)
+                      Positioned.fromRect(
+                        key: ValueKey('peg-${peg.uid}'),
+                        rect: Rect.fromCenter(
+                          center: peg.center,
+                          width: peg.size.width,
+                          height: peg.size.height,
+                        ),
+                        child: Transform.rotate(
+                          angle: peg.rotation * math.pi / 180,
+                          child: Image.asset(
+                            peg.asset,
+                            fit: BoxFit.fill,
+                            filterQuality: FilterQuality.medium,
+                            gaplessPlayback: true,
+                          ),
+                        ),
+                      ),
                     for (var i = 0; i < bubbles.length; i++)
                       Positioned(
                         key: ValueKey('bubble-art-${bubbles[i].bubble.id}'),
@@ -889,6 +950,22 @@ class TogetherWidgetPreview extends StatelessWidget {
             ),
           ),
           ...spriteLayer(art: false),
+          // Translucent and tap only: a tap edits the name even when a
+          // character stands there, while a drag still moves the character.
+          if (onSignTap != null)
+            for (final sign in signs.where((s) => s.isEditable))
+              Positioned.fromRect(
+                key: ValueKey('sign-hit-${sign.onLeft ? 'left' : 'right'}'),
+                rect: sign.hitBox,
+                child: Semantics(
+                  button: true,
+                  label: sign.text,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => onSignTap!(sign.onLeft),
+                  ),
+                ),
+              ),
           // Bubbles sit on top of the characters, so their hit boxes do too.
           for (var i = 0; i < bubbles.length; i++)
             Positioned(

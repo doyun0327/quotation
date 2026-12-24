@@ -142,6 +142,9 @@ class AppStrings {
   /// Section under the background themes: speech bubbles and stickers.
   String get ddayDecorateDecoLabel => _t('꾸미기', 'Decorate', 'デコ');
 
+  String get ddayDecorateBgTabPastel => _t('파스텔', 'Pastel', 'パステル');
+  String get ddayDecorateBgTabTheme => _t('테마', 'Themes', 'テーマ');
+
   String get ddayDecorateBgNone => _t('투명', 'Transparent', '透明');
   String get ddayDecorateBgAlbum => _t('앨범', 'Album', 'アルバム');
   String get ddayDecorateBgAlbumFailed =>
@@ -536,6 +539,7 @@ class AppStrings {
   );
   String get safetyKindCheer => _t('응원 문구', 'Cheer', '応援メッセージ');
   String get safetyKindBubble => _t('말풍선', 'Speech bubble', '吹き出し');
+  String get safetyKindSign => _t('배경 속 이름', 'Name on the background', '背景の名前');
   String get safetyKindNickname => _t('닉네임', 'Nickname', 'ニックネーム');
   String get safetyKindRoom => _t('방 이름', 'Room name', '部屋の名前');
   String get safetyReasonHarassment => _t('괴롭힘', 'Harassment', '嫌がらせ');
@@ -2012,6 +2016,17 @@ class AppStrings {
     }
   }
 
+  String get signEditTitle => _t('이름 바꾸기', 'Change the name', '名前を変更');
+  String get signEditHelp => _t(
+    '비우고 완료하면 닉네임으로 돌아가요.',
+    'Leave it empty to use the nickname.',
+    '空にするとニックネームに戻ります。',
+  );
+  String get signInviteHint =>
+      _t('친구를 초대해 서명받기', 'Invite a friend to sign', '友だちを招待してサイン');
+  String get nameInviteHint =>
+      _t('친구를 초대해 보세요', 'Invite a friend', '友だちを招待しよう');
+  String get signEmptyHint => _t('이름 쓰기', 'Write a name', '名前を書く');
   String get cancel => _t('취소', 'Cancel', 'キャンセル');
   String get meLabel => _t('나', 'Me', 'わたし');
   String leaveRoomConfirm(String title) =>

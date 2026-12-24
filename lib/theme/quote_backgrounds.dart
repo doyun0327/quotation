@@ -3,11 +3,11 @@ import 'package:flutter/foundation.dart';
 /// Quote reader backgrounds. Always the clean set, in either visual style.
 abstract final class QuoteBackgrounds {
   static const defaultAsset =
-      'assets/images/background/clean/default_background.png';
+      'assets/images/background/clean/default_background.webp';
 
   static const List<String> clean = <String>[
     defaultAsset,
-    'assets/images/background/clean/clean_background.png',
+    'assets/images/background/clean/clean_background.webp',
     // clean_background2–4 were taken out of the menu; a saved pick of one
     // falls back to [defaultAsset] in [assetFor].
   ];
@@ -25,7 +25,7 @@ abstract final class QuoteBackgrounds {
   /// colour; photo backgrounds are shown as they are.
   static String displayAsset(String asset, String paletteId) {
     if (asset != defaultAsset || !_themedClouds.contains(paletteId)) return asset;
-    return 'assets/images/background/clean/themed/default_background_$paletteId.png';
+    return 'assets/images/background/clean/themed/default_background_$paletteId.webp';
   }
 
   static String assetFor() {

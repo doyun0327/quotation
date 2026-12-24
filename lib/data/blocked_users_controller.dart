@@ -65,6 +65,19 @@ class BlockedUsersController extends ChangeNotifier {
     ];
   }
 
+  static String _signKey(String roomId, String name) => '$roomId|sign|$name';
+
+  /// Whether a name [by] typed on a contract's signature line stays off this
+  /// device: that person is blocked, or the name was reported here.
+  bool hidesSign(String roomId, String name, {required String by}) =>
+      isBlocked(by) || _hiddenBubbles.contains(_signKey(roomId, name));
+
+  Future<void> hideSign(String roomId, String name) async {
+    _hiddenBubbles.add(_signKey(roomId, name));
+    await _save();
+    notifyListeners();
+  }
+
   Future<void> hideBubble(String roomId, TogetherBubble bubble) async {
     _hiddenBubbles.add(_bubbleKey(roomId, bubble));
     await _save();

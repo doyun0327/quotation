@@ -1,7 +1,7 @@
 name: quotation
 description: "Quotation app"
 publish_to: 'none'
-version: 1.0.23+110
+version: 1.0.23+111
 
 environment:
   sdk: ^3.12.2
@@ -51,8 +51,8 @@ flutter:
 
   assets:
     - assets/images/
-    - assets/images/background/clean/default_background.png
-    - assets/images/background/clean/clean_background.png
+    - assets/images/background/clean/default_background.webp
+    - assets/images/background/clean/clean_background.webp
     - assets/images/background/clean/themed/
     - assets/images/character/man/
     - assets/images/character/woman/

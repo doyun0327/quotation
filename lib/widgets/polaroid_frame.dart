@@ -10,7 +10,7 @@ class PolaroidFrame extends StatelessWidget {
   final double radius;
 
   static const String asset =
-      'assets/images/widgetbackground/widget_pastel_11.png';
+      'assets/images/widgetbackground/widget_pastel_11.webp';
 
   static bool isFramed(String? path) => path != null && path.endsWith(asset);
 

@@ -281,7 +281,13 @@ struct TogetherProvider: AppIntentTimelineProvider {
   func timeline(for configuration: SelectTogetherRoomIntent, in context: Context) async -> Timeline<TogetherEntry> {
     await TogetherSlots.forgetUnplaced(keeping: context.isPreview ? nil : slot)
     let entry = makeEntry(for: configuration, preview: context.isPreview)
-    let next = Calendar.current.date(byAdding: .hour, value: 1, to: Date()) ?? Date().addingTimeInterval(3600)
+    let now = Date()
+    let hour = Calendar.current.date(byAdding: .hour, value: 1, to: now) ?? now.addingTimeInterval(3600)
+    // At midnight at the latest, for the date on the film background and
+    // the day's weights at the gym.
+    let tomorrow = Calendar.current.date(
+      byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) ?? hour
+    let next = min(hour, tomorrow.addingTimeInterval(2))
     // A character was just tapped: play its two bounces as short entries.
     if !context.isPreview, entry.layers != nil, !entry.roomId.isEmpty,
       let tap = TogetherBounce.recent(roomId: entry.roomId)
@@ -570,11 +576,11 @@ struct TogetherRoom5Widget: Widget {
 /// friend's edit, delivered by a background push, reach the widget right
 /// away. CPU only: Core Graphics + Core Text.
 enum TogetherCardRenderer {
-  enum Part { case background, label, chars, stickers, bubbles }
+  enum Part { case background, label, chars, signs, stickers, bubbles }
 
   static func render(json: String) -> UIImage? {
     guard let spec = parse(json) else { return nil }
-    return draw(spec, parts: [.background, .label, .chars, .stickers, .bubbles])
+    return draw(spec, parts: [.background, .label, .chars, .signs, .stickers, .bubbles])
   }
 
   /// The card in three layers, so the widget can move each character on its
@@ -584,9 +590,10 @@ enum TogetherCardRenderer {
     guard let spec = parse(json), let width = num(spec["w"]), let height = num(spec["h"]),
       let base = draw(spec, parts: [.background, .label])
     else { return nil }
-    let top = draw(spec, parts: [.stickers, .bubbles])
+    let top = draw(spec, parts: [.signs, .stickers, .bubbles])
     var sprites: [TogetherCardLayers.Sprite] = []
     for char in (spec["chars"] as? [[String: Any]]) ?? [] {
+      let char = today(char)
       guard let file = char["file"] as? String,
         let x = num(char["x"]), let y = num(char["y"]), let w = num(char["w"]), let h = num(char["h"]),
         let image = loadImage(file, maxPixel: max(w, h) * 3)
@@ -640,6 +647,7 @@ enum TogetherCardRenderer {
 
       // Characters.
       for char in parts.contains(.chars) ? (spec["chars"] as? [[String: Any]]) ?? [] : [] {
+        let char = today(char)
         guard let file = char["file"] as? String,
           let x = num(char["x"]), let y = num(char["y"]), let w = num(char["w"]), let h = num(char["h"]),
           let image = loadImage(file, maxPixel: max(w, h) * scale)
@@ -650,9 +658,18 @@ enum TogetherCardRenderer {
         }
       }
 
+      // Names on a contract background's signature lines.
+      for sign in parts.contains(.signs) ? (spec["signs"] as? [[String: Any]]) ?? [] : [] {
+        var sign = sign
+        // The film background's date is today's, whenever this was laid out.
+        if (sign["date"] as? Bool) == true { sign["text"] = todayStamp() }
+        // So is the name on the classroom's blackboard or the king's banner.
+        drawLabel(today(sign), cg: cg)
+      }
+
       // Stickers: pictures kept in their own shape, turned around the center.
       for sticker in parts.contains(.stickers) ? (spec["stickers"] as? [[String: Any]]) ?? [] : [] {
-        guard let file = sticker["file"] as? String,
+        guard let file = dailyFile(sticker) ?? (sticker["file"] as? String),
           let x = num(sticker["x"]), let y = num(sticker["y"]),
           let w = num(sticker["w"]), let h = num(sticker["h"]),
           let image = loadImage(file, maxPixel: max(w, h) * scale)
@@ -668,6 +685,40 @@ enum TogetherCardRenderer {
         drawBubbles(bubbles, cg: cg)
       }
     }
+  }
+
+  /// '26 12 23, same as TogetherSignLayout.dateText in the app.
+  private static func todayStamp() -> String {
+    let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date())
+    return String(
+      format: "'%02d %02d %02d", (day.year ?? 0) % 100, day.month ?? 1, day.day ?? 1)
+  }
+
+  /// What people hold (Flutter TogetherHeld) is dealt anew every day: "of" has the
+  /// pictures, "days" which one each day of the cycle shows. Days are counted
+  /// from 1970 by the phone's calendar, same as Flutter TogetherPeg.today.
+  private static func dailyFile(_ sticker: [String: Any]) -> String? {
+    guard let of = sticker["of"] as? [String], let day = dailyIndex(sticker), of.indices.contains(day)
+    else { return nil }
+    return of[day]
+  }
+
+  /// Something that differs by day: "of" holds what changes, "days" which of
+  /// it is whose day. The king of the day sits on the throne.
+  private static func today(_ item: [String: Any]) -> [String: Any] {
+    guard let of = item["of"] as? [[String: Any]], let day = dailyIndex(item), of.indices.contains(day)
+    else { return item }
+    return item.merging(of[day]) { $1 }
+  }
+
+  private static func dailyIndex(_ item: [String: Any]) -> Int? {
+    guard let days = item["days"] as? [Int], !days.isEmpty else { return nil }
+    let today = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date())
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+    guard let midnight = utc.date(from: today) else { return nil }
+    let day = Int(midnight.timeIntervalSince1970 / 86400) % days.count
+    return day >= 0 ? days[day] : nil
   }
 
   // MARK: Text

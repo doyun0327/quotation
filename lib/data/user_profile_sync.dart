@@ -4,6 +4,7 @@ import 'package:characters/characters.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:quotation/data/together_signs.dart';
 import 'package:quotation/data/blocked_users_controller.dart';
 import 'package:quotation/data/cloud_consent.dart';
 import 'package:quotation/data/character_controller.dart';
@@ -392,6 +393,11 @@ class UserProfileSync {
                     else
                       entry,
                 ],
+            if (data['layoutSigns'] is Map)
+              'layoutSigns': TogetherSigns.forgetAuthor(
+                data['layoutSigns'],
+                uid,
+              ),
             if (removeIfMine('latestCheerAuthorUid')) ...{
               'latestCheerAuthorUid': FieldValue.delete(),
               'latestCheerAuthorName': FieldValue.delete(),

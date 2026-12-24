@@ -11,6 +11,7 @@ import 'package:quotation/data/dday_controller.dart';
 import 'package:quotation/data/sticker_unlock.dart';
 import 'package:quotation/data/together_bg_themes.dart';
 import 'package:quotation/data/together_bubble.dart';
+import 'package:quotation/data/together_signs.dart';
 import 'package:quotation/data/together_crowd_layout.dart';
 import 'package:quotation/data/together_editing.dart';
 import 'package:quotation/data/dday_friend_models.dart';
@@ -673,6 +674,7 @@ class DdayCloudSync {
       canvasW: canvas.width,
       canvasH: canvas.height,
       saved: saved,
+      themeId: ddayController.bgThemeForRoom(ddayId),
     );
     if (placed.isEmpty) return;
     // Someone joined: keep everyone's saved size; the newcomer starts unset.
@@ -714,7 +716,8 @@ class DdayCloudSync {
         !data.containsKey('layoutTextX') &&
         !data.containsKey('layoutCrowdKey') &&
         !data.containsKey('layoutBubbles') &&
-        !data.containsKey('layoutStickers')) {
+        !data.containsKey('layoutStickers') &&
+        !data.containsKey('layoutSigns')) {
       return;
     }
     final local = await _localCanvas(roomId);
@@ -777,6 +780,10 @@ class DdayCloudSync {
               ),
           ]
         : null;
+    // Absent until someone shares from a version that has them.
+    final signs = data.containsKey('layoutSigns')
+        ? TogetherSigns.fromJson(data['layoutSigns'])
+        : null;
     final paidLooks = PaidLook.parse(data['layoutPaidLooks']);
     if (iAmHost) {
       await ddayController.setDuoOffsets(
@@ -799,6 +806,7 @@ class DdayCloudSync {
         crowdKey: sharedCrowd == null ? null : sharedCrowdKey,
         crowd: sharedCrowd,
         bubbles: bubbles,
+        signs: signs,
         paidLooks: paidLooks,
         fromCloud: true,
       );
@@ -823,6 +831,7 @@ class DdayCloudSync {
         crowdKey: sharedCrowd == null ? null : sharedCrowdKey,
         crowd: sharedCrowd,
         bubbles: bubbles,
+        signs: signs,
         paidLooks: paidLooks,
         fromCloud: true,
       );
@@ -994,6 +1003,7 @@ class DdayCloudSync {
           for (final b in bubbles)
             if (b.isSticker) b.toJson(),
         ],
+        'layoutSigns': ddayController.signsForRoom(item.id).toJson(),
         'layoutPaidLooks': looks.paidLooks.toList(),
         'layoutUpdatedBy': uid,
         'layoutUpdatedByName': (await UserProfileSync.savedNickname()) ?? '',
@@ -1057,6 +1067,11 @@ class DdayCloudSync {
                 for (final b in data[key] as List<dynamic>)
                   if (b is! Map || b['by'] != uid) b,
               ],
+          if (data['layoutSigns'] is Map)
+            'layoutSigns': TogetherSigns.withoutAuthor(
+              data['layoutSigns'],
+              uid,
+            ),
           if (data['latestCheerAuthorUid'] == uid) ...{
             'latestCheer': '',
             'latestCheerAuthorUid': FieldValue.delete(),

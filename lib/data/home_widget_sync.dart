@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:quotation/widgets/film_look.dart';
 import 'package:quotation/widgets/polaroid_frame.dart';
 import 'package:quotation/data/push_trace.dart';
 import 'package:quotation/data/blocked_users_controller.dart';
@@ -14,6 +15,10 @@ import 'package:quotation/data/auth_controller.dart';
 import 'package:quotation/data/character_controller.dart';
 import 'package:quotation/data/my_character_controller.dart';
 import 'package:quotation/data/together_bubble.dart';
+import 'package:quotation/data/together_sign_names.dart';
+import 'package:quotation/data/together_pegs.dart';
+import 'package:quotation/data/together_props.dart';
+import 'package:quotation/data/together_signs.dart';
 import 'package:quotation/data/together_crowd_layout.dart';
 import 'package:quotation/data/together_sticker.dart';
 import 'package:quotation/data/dday_controller.dart';
@@ -21,6 +26,7 @@ import 'package:quotation/data/membership_controller.dart';
 import 'package:quotation/data/quote_models.dart';
 import 'package:quotation/data/selection_controller.dart';
 import 'package:quotation/data/together_bg_themes.dart';
+import 'package:quotation/data/user_profile_sync.dart';
 import 'package:quotation/data/widget_album_background.dart';
 import 'package:quotation/data/together_cheer_layout.dart';
 import 'package:quotation/data/widget_fonts.dart';
@@ -40,6 +46,8 @@ typedef _IosRoomCard = ({
   String label,
   int textScale,
   List<TogetherPlaced> placed,
+  List<TogetherSignText> signs,
+  List<TogetherPeg> pegs,
 });
 
 /// What [HomeWidgetSync.syncAndOfferPinTogetherWidget] did.
@@ -870,9 +878,67 @@ abstract final class HomeWidgetSync {
         ddayController.bubblesForRoom(roomId),
       );
 
+  static const _charBox = Size(72, 96);
+
+  static Size get _sprite => _charBox * TogetherWidgetSize.s42.charFactor;
+
+  /// The whole room, blocked people too: whose day it is must be the same
+  /// for all.
+  static Iterable<String> _everyone(DdayItem item) =>
+      TogetherSignNames.everyone(item, myNickname: null).keys;
+
+  /// Everyone drawn on the card, on the washing line or at the table.
+  static List<TogetherPlaced> _onLine(
+    DdayItem item,
+    Size box,
+    List<TogetherPlaced> placed,
+  ) => TogetherProps.settle(
+    _withoutBlocked(placed),
+    themeId: ddayController.bgThemeForRoom(item.id),
+    scaleOf: (person) => person.scale,
+    box: box,
+    sprite: _sprite,
+    everyone: _everyone(item),
+  );
+
+  static List<TogetherPeg> _shownPegs(
+    DdayItem item,
+    Size box,
+    List<TogetherPlaced> placed,
+  ) => TogetherProps.build(
+    placed,
+    themeId: ddayController.bgThemeForRoom(item.id),
+    scaleOf: (person) => person.scale,
+    box: box,
+    sprite: _sprite,
+    everyone: _everyone(item),
+  );
+
+  /// The names on a contract background's signature lines.
+  static List<TogetherSignText> _shownSigns(
+    DdayItem item,
+    Size box,
+    String? myNickname,
+  ) => TogetherSignLayout.build(
+    themeId: ddayController.bgThemeForRoom(item.id),
+    names: TogetherSignNames.forRoom(
+      item,
+      signs: ddayController.signsForRoom(item.id),
+      myNickname: myNickname,
+    ),
+    everyone: TogetherSignNames.everyone(item, myNickname: myNickname),
+    width: box.width,
+    height: box.height,
+    font: ddayController.textFontForRoom(item.id),
+  );
+
   /// What one room's card is drawn from (the iPhone widgets here, and the
   /// card sent to friends' iPhones, see [renderRoomCardPng]).
-  static _IosRoomCard _cardInputs(DdayItem item, Map<String, Size> hosts) {
+  static _IosRoomCard _cardInputs(
+    DdayItem item,
+    Map<String, Size> hosts,
+    String? myNickname,
+  ) {
     // My character is chosen per room (main-screen pick is the default).
     final meId = ddayController.meCharacterIdForRoom(item.id);
     final textScale = ddayController.textScaleForRoom(item.id);
@@ -894,7 +960,9 @@ abstract final class HomeWidgetSync {
     } catch (e) {
       debugPrint('cheer wrap: $e');
     }
-    final placed = _withoutBlocked(
+    final placed = _onLine(
+      item,
+      box,
       TogetherCrowdLayout.withUserScale(
         placed: TogetherCrowdLayout.resolve(
           people: TogetherCrowdLayout.roster(
@@ -908,6 +976,7 @@ abstract final class HomeWidgetSync {
           canvasH: box.height,
           charFactor: TogetherWidgetSize.s42.charFactor,
           saved: ddayController.crowdForRoom(item.id),
+          themeId: ddayController.bgThemeForRoom(item.id),
         ),
         myUid: authController.viewerUid,
         meScale: ddayController.charScaleForRoom(item.id),
@@ -924,15 +993,18 @@ abstract final class HomeWidgetSync {
       label: label,
       textScale: textScale,
       placed: placed,
+      signs: _shownSigns(item, box, myNickname),
+      pegs: _shownPegs(item, box, placed),
     );
   }
 
   static Future<void> _saveAllRooms() async {
     final hosts = await _readHostByRoom();
+    final myNickname = await UserProfileSync.savedNickname();
     final rooms = <String, Map<String, Object>>{};
     final iosCards = <_IosRoomCard>[];
     for (final item in ddayController.items) {
-      final card = _cardInputs(item, hosts);
+      final card = _cardInputs(item, hosts, myNickname);
       final meId = card.meId;
       final textScale = card.textScale;
       final box = card.box;
@@ -963,9 +1035,17 @@ abstract final class HomeWidgetSync {
         // Android loads this from flutter_assets. Empty keeps the style font.
         'textFont': ddayController.textFontForRoom(item.id).asset ?? '',
         'chars': TogetherCrowdLayout.widgetChars(placed),
-        'bubbles': TogetherBubble.widgetJson(
-          _shownBubbles(item.id),
-          roomTextColor: ddayController.textColorForRoom(item.id),
+        'bubbles': [
+          ...TogetherPegs.widgetJson(card.pegs, box),
+          ...TogetherBubble.widgetJson(
+            _shownBubbles(item.id),
+            roomTextColor: ddayController.textColorForRoom(item.id),
+          ),
+        ],
+        'signs': TogetherSignLayout.widgetJson(
+          card.signs,
+          box.width,
+          box.height,
         ),
       };
       iosCards.add((
@@ -975,6 +1055,8 @@ abstract final class HomeWidgetSync {
         label: label,
         textScale: textScale,
         placed: placed,
+        signs: card.signs,
+        pegs: card.pegs,
       ));
     }
     await HomeWidget.saveWidgetData<String>(
@@ -1135,6 +1217,8 @@ abstract final class HomeWidgetSync {
             charW: 72 * TogetherWidgetSize.s42.charFactor,
             charH: 96 * TogetherWidgetSize.s42.charFactor,
             bubbles: _shownBubbles(item.id),
+            signs: card.signs,
+            pegs: card.pegs,
           );
           if (spec != null) {
             await HomeWidget.saveWidgetData<String>(specKey, spec);
@@ -1171,6 +1255,8 @@ abstract final class HomeWidgetSync {
           bgAsset: bgAsset,
           placed: card.placed,
           bubbles: _shownBubbles(item.id),
+          signs: card.signs,
+          pegs: card.pegs,
         );
       }
       if (ready) signatures[item.id] = signature;
@@ -1418,7 +1504,9 @@ abstract final class HomeWidgetSync {
         keyDdayDesignHeight,
         box.height.toString(),
       );
-      final placed = _withoutBlocked(
+      final placed = _onLine(
+        item,
+        box,
         TogetherCrowdLayout.withUserScale(
           placed: TogetherCrowdLayout.resolve(
             people: TogetherCrowdLayout.roster(
@@ -1432,6 +1520,7 @@ abstract final class HomeWidgetSync {
             canvasH: box.height,
             charFactor: TogetherWidgetSize.s42.charFactor,
             saved: ddayController.crowdForRoom(item.id),
+            themeId: ddayController.bgThemeForRoom(item.id),
           ),
           myUid: authController.viewerUid,
           meScale: ddayController.charScaleForRoom(item.id),
@@ -1455,6 +1544,8 @@ abstract final class HomeWidgetSync {
         bgAsset: bgAsset,
         placed: placed,
         bubbles: _shownBubbles(item.id),
+        signs: _shownSigns(item, box, await UserProfileSync.savedNickname()),
+        pegs: _shownPegs(item, box, placed),
       );
     }
   }
@@ -1475,6 +1566,8 @@ abstract final class HomeWidgetSync {
     required String bgAsset,
     required List<TogetherPlaced> placed,
     List<TogetherBubble> bubbles = const [],
+    List<TogetherSignText> signs = const [],
+    List<TogetherPeg> pegs = const [],
   }) async {
     if (!_isIOS) return false;
     final path = await _renderTogetherCardFile(
@@ -1492,6 +1585,8 @@ abstract final class HomeWidgetSync {
       bgAsset: bgAsset,
       placed: placed,
       bubbles: bubbles,
+      signs: signs,
+      pegs: pegs,
     );
     return path != null;
   }
@@ -1514,6 +1609,8 @@ abstract final class HomeWidgetSync {
     required String bgAsset,
     required List<TogetherPlaced> placed,
     List<TogetherBubble> bubbles = const [],
+    List<TogetherSignText> signs = const [],
+    List<TogetherPeg> pegs = const [],
     double pixelRatio = 3,
   }) async {
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
@@ -1521,11 +1618,15 @@ abstract final class HomeWidgetSync {
     }
     final decoded = <String, ui.Image>{};
     ui.Image? bgImage;
+    ui.Image? filmOverlay;
     try {
       final bgPath = bgAsset.trim();
       final bgIsFile = bgPath.isNotEmpty && !bgPath.startsWith('assets/');
       if (bgPath.isNotEmpty) {
         bgImage = await _decodeUiImage(bgPath);
+      }
+      if (FilmLook.isOn(bgPath)) {
+        filmOverlay = await _decodeUiImage(FilmLook.overlay);
       }
       final stickerImages = <String, ui.Image>{};
       for (final b in bubbles) {
@@ -1533,6 +1634,11 @@ abstract final class HomeWidgetSync {
         if (asset == null || stickerImages.containsKey(asset)) continue;
         final image = await _decodeUiImage(asset);
         if (image != null) stickerImages[asset] = image;
+      }
+      for (final peg in pegs) {
+        if (stickerImages.containsKey(peg.asset)) continue;
+        final image = await _decodeUiImage(peg.asset);
+        if (image != null) stickerImages[peg.asset] = image;
       }
       for (final slot in placed) {
         final id = slot.characterId;
@@ -1559,6 +1665,7 @@ abstract final class HomeWidgetSync {
               placed: placed,
               images: decoded,
               bgImage: bgImage,
+              filmOverlay: filmOverlay,
               bgIsFile: bgIsFile,
               isPixel: isPixel,
               textColor: textColor,
@@ -1569,6 +1676,8 @@ abstract final class HomeWidgetSync {
               textFont: textFont,
               cornerRadius: corner,
               bubbles: bubbles,
+              signs: signs,
+              pegs: pegs,
               stickerImages: stickerImages,
             ),
           ),
@@ -1582,6 +1691,7 @@ abstract final class HomeWidgetSync {
       return null;
     } finally {
       bgImage?.dispose();
+      filmOverlay?.dispose();
       for (final image in decoded.values) {
         image.dispose();
       }
@@ -1595,7 +1705,11 @@ abstract final class HomeWidgetSync {
   static Future<Uint8List?> renderRoomCardPng(String roomId) async {
     final matches = ddayController.items.where((e) => e.id == roomId);
     if (matches.isEmpty) return null;
-    final card = _cardInputs(matches.first, await _readHostByRoom());
+    final card = _cardInputs(
+      matches.first,
+      await _readHostByRoom(),
+      await UserProfileSync.savedNickname(),
+    );
     final item = card.item;
     final path = await _renderTogetherCardFile(
       imageKey: 'togetherUploadCard',
@@ -1617,6 +1731,8 @@ abstract final class HomeWidgetSync {
           '',
       placed: card.placed,
       bubbles: _shownBubbles(item.id),
+      signs: card.signs,
+      pegs: card.pegs,
       // 2x keeps the picture well under Firestore's 1 MB document limit and
       // is still sharp on the widget.
       pixelRatio: 2,

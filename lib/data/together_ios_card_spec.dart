@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
@@ -9,8 +10,11 @@ import 'package:quotation/data/character_controller.dart';
 import 'package:quotation/data/together_bubble.dart';
 import 'package:quotation/data/together_cheer_layout.dart';
 import 'package:quotation/data/together_crowd_layout.dart';
+import 'package:quotation/data/together_pegs.dart';
+import 'package:quotation/data/together_signs.dart';
 import 'package:quotation/data/together_sticker.dart';
 import 'package:quotation/data/widget_fonts.dart';
+import 'package:quotation/widgets/film_look.dart';
 
 /// Layout of one iPhone Together card as plain draw commands, drawn natively
 /// by the widget extension (TogetherCardRenderer.swift).
@@ -44,6 +48,8 @@ abstract final class TogetherIosCardSpec {
     required double charW,
     required double charH,
     List<TogetherBubble> bubbles = const [],
+    List<TogetherSignText> signs = const [],
+    List<TogetherPeg> pegs = const [],
   }) async {
     final width = box.width;
     final height = box.height;
@@ -56,6 +62,7 @@ abstract final class TogetherIosCardSpec {
 
     // Background.
     final bgPath = bgAsset.trim();
+    final film = FilmLook.isOn(bgPath);
     if (bgPath.isNotEmpty) {
       final isFile = !bgPath.startsWith('assets/');
       final file = await _sharedImage(bgPath);
@@ -102,24 +109,97 @@ abstract final class TogetherIosCardSpec {
     for (final slot in placed) {
       final file = await _sharedImage(
         AppCharacter.byId(slot.characterId).assetPath,
+        film: film,
       );
       if (file == null) continue;
-      final w = charW * slot.scale;
-      final h = charH * slot.scale;
+      Map<String, Object?> at(TogetherPlaced place) => {
+        'x': 4 + place.x,
+        'y': height - place.y - charH * place.scale,
+        'w': charW * place.scale,
+        'h': charH * place.scale,
+        'rot': place.rotation,
+        'sharp': isPixel && place.rotation % 90 == 0,
+      };
       chars.add({
         'file': file,
-        'x': 4 + slot.x,
-        'y': height - slot.y - h,
-        'w': w,
-        'h': h,
-        'rot': slot.rotation,
-        'sharp': isPixel && slot.rotation % 90 == 0,
+        ...at(slot),
+        // The widget picks today's place itself.
+        if (slot.days.isNotEmpty) ...{
+          'of': [for (final place in slot.places) at(place)],
+          'days': slot.days,
+        },
       });
     }
     out['chars'] = chars;
 
+    // Names on a contract's signature lines, same fields as the label.
+    if (signs.isNotEmpty) {
+      out['signs'] = [
+        for (final sign in signs)
+          {
+            'text': sign.text,
+            'cx': sign.center.dx,
+            'cy': sign.center.dy,
+            'w': sign.size.width,
+            'h': sign.size.height,
+            'size': sign.fontSize,
+            'lineHeight': TogetherSignLayout.lineHeight,
+            'weight': 400,
+            'font': await _fontFor(sign.fontAsset(textFont)),
+            if (sign.isDate) 'date': true,
+            if (sign.days.isNotEmpty) ...{
+              'of': [
+                for (final name in sign.daily)
+                  {
+                    'text': name.text,
+                    'w': name.size.width,
+                    'h': name.size.height,
+                    'size': name.fontSize,
+                  },
+              ],
+              'days': sign.days,
+            },
+            'color': sign.color.toARGB32(),
+          },
+      ];
+    }
+
     // Stickers: pictures drawn as is in their box, turned around the center.
     final stickers = <Map<String, Object?>>[];
+    // The film photo's light leak and grain lie over the characters. Sent as
+    // the lowest sticker: that layer lets taps through to the characters.
+    if (film) {
+      final file = await _sharedImage(FilmLook.overlay);
+      if (file != null) {
+        stickers.add({
+          'file': file,
+          'x': 0,
+          'y': 0,
+          'w': width,
+          'h': height,
+          'rot': 0,
+        });
+      }
+    }
+    // Clothes pegs, under anything the user placed.
+    for (final peg in pegs) {
+      final file = await _sharedImage(peg.asset);
+      if (file == null) continue;
+      // The widget changes these by itself at midnight.
+      final files = {
+        for (final asset in peg.daily.toSet())
+          asset: await _sharedImage(asset) ?? file,
+      };
+      stickers.add({
+        'file': file,
+        'x': peg.center.dx - peg.size.width / 2,
+        'y': peg.center.dy - peg.size.height / 2,
+        'w': peg.size.width,
+        'h': peg.size.height,
+        'rot': peg.rotation,
+        if (files.isNotEmpty) ...peg.dailyJson(files),
+      });
+    }
     for (final bubble in bubbles) {
       final style = TogetherSticker.styleFor(bubble.sticker);
       if (style == null) continue;
@@ -206,12 +286,44 @@ abstract final class TogetherIosCardSpec {
     return _shared(asset, 'ttf');
   }
 
-  static Future<String?> _sharedImage(String path) => _shared(path, 'png');
+  static Future<String?> _sharedImage(String path, {bool film = false}) =>
+      _shared(path, 'png', film: film);
+
+  static Future<Uint8List> _asPng(Uint8List bytes, {bool film = false}) async {
+    final codec = await ui.instantiateImageCodec(bytes);
+    var image = (await codec.getNextFrame()).image;
+    if (film) {
+      final plain = image;
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawImage(
+        plain,
+        Offset.zero,
+        ui.Paint()..colorFilter = FilmLook.filter,
+      );
+      final picture = recorder.endRecording();
+      image = await picture.toImage(plain.width, plain.height);
+      picture.dispose();
+      plain.dispose();
+    }
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+      codec.dispose();
+    }
+  }
 
   /// Copies [path] (a Flutter asset or a local file) into the app group once
   /// and returns the copy's absolute path. Files are keyed by their path and
   /// modification time, so a replaced album photo is copied again.
-  static Future<String?> _shared(String path, String ext) async {
+  /// [film]: a character faded for the film-camera background, kept as its
+  /// own copy.
+  static Future<String?> _shared(
+    String path,
+    String ext, {
+    bool film = false,
+  }) async {
     try {
       final isAsset = path.startsWith('assets/');
       var id = path;
@@ -230,13 +342,19 @@ abstract final class TogetherIosCardSpec {
         }
         id = '$path|${assetBytes.length}|$sum';
       }
+      if (film) id = '$id|film';
       final key =
           'tcs_${base64Url.encode(utf8.encode(id)).replaceAll('=', '')}';
       // Long keys are fine for files but not for the UserDefaults index.
       final shortKey = key.length > 120 ? key.substring(key.length - 120) : key;
       final existing = await HomeWidget.getWidgetData<String>(shortKey) ?? '';
       if (existing.isNotEmpty && File(existing).existsSync()) return existing;
-      final Uint8List bytes = assetBytes ?? await File(path).readAsBytes();
+      var bytes = assetBytes ?? await File(path).readAsBytes();
+      // Backgrounds ship as WebP to keep the app small; the widget extension
+      // is still handed the PNG it has always drawn.
+      if (film || path.endsWith('.webp')) {
+        bytes = await _asPng(bytes, film: film);
+      }
       return await HomeWidget.saveFile(shortKey, bytes, extension: ext);
     } catch (_) {
       return null;

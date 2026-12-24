@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -18,7 +19,12 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.util.TypedValue
 import androidx.core.content.res.ResourcesCompat
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.util.Date
+import java.util.Locale
 import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -219,6 +225,7 @@ object DdayWidgetVisuals {
       sizeCharFactor: Float,
       chars: JSONArray? = null,
       bubbles: JSONArray? = null,
+      signs: JSONArray? = null,
       pixelsPerDp: Float = 0f,
   ): Bitmap {
     val deviceDensity = context.resources.displayMetrics.density.coerceAtLeast(0.5f)
@@ -257,7 +264,7 @@ object DdayWidgetVisuals {
       // Polaroid: grey frame following the widget's rounded corner, drawn
       // here instead of baked into the picture (square, so the corners cut
       // it). Same as lib/widgets/polaroid_frame.dart.
-      if (bgAssetPath?.endsWith("widget_pastel_11.png") == true) {
+      if (bgAssetPath?.contains("widget_pastel_11.") == true) {
         val bx = w * 10f / 1100f
         val by = h * 10f / 514f
         val r = (pixelCorner - (bx + by) / 2f).coerceAtLeast(0f)
@@ -304,6 +311,7 @@ object DdayWidgetVisuals {
         Paint().apply {
           isFilterBitmap = !isPixel
           isAntiAlias = !isPixel
+          if (isFilm(bgAssetPath)) colorFilter = ColorMatrixColorFilter(FILM_MATRIX)
         }
 
     val trimmed = label.trim()
@@ -353,11 +361,13 @@ object DdayWidgetVisuals {
         val id = obj.optString("id").ifBlank { "basic" }
         // Flutter sends the exact asset, so ids it adds later still draw.
         val asset = obj.optString("asset")
-        val offsetX = obj.optInt("x", 0)
-        val offsetY = obj.optInt("y", 0)
+        // The king of the day sits on the throne (Flutter TogetherPlaced.places).
+        val place = dailyIndex(obj)?.let { obj.optJSONArray("of")?.optJSONObject(it) } ?: obj
+        val offsetX = place.optInt("x", 0)
+        val offsetY = place.optInt("y", 0)
         // Upper bound matches Flutter widgetChars (400) so large sizes survive.
         // Layout fit (down to 28%) times the person's own size (down to 20%).
-        val spriteScale = (obj.optInt("s", 100) / 100f).coerceIn(0.04f, 4.0f)
+        val spriteScale = (place.optInt("s", 100) / 100f).coerceIn(0.04f, 4.0f)
         val spriteWDp = (72f * sizeCharFactor * spriteScale).toInt().coerceAtLeast(4)
         val spriteHDp = (96f * sizeCharFactor * spriteScale).toInt().coerceAtLeast(5)
         val spriteW = (spriteWDp * density).toInt().coerceAtLeast(8)
@@ -375,7 +385,7 @@ object DdayWidgetVisuals {
         // Saved position as-is; the card clip cuts any overflow, like iPhone.
         val left = originX + (4f + offsetX) * density
         val top = originY + contentH - offsetY * density - spriteH
-        val degrees = obj.optInt("r", 0)
+        val degrees = place.optInt("r", 0)
         if (degrees % 360 != 0) {
           canvas.save()
           canvas.rotate(degrees.toFloat(), left + spriteW / 2f, top + spriteH / 2f)
@@ -386,6 +396,8 @@ object DdayWidgetVisuals {
         }
         bmp.recycle()
       }
+      drawSigns(context, canvas, signs, contentW, contentH, textFontAsset)
+      drawFilmOver(context, canvas, bgAssetPath, w, h, isPixel)
       drawBubbles(
           context,
           canvas,
@@ -431,6 +443,8 @@ object DdayWidgetVisuals {
       friendBmp.recycle()
     }
 
+    drawSigns(context, canvas, signs, contentW, contentH, textFontAsset)
+    drawFilmOver(context, canvas, bgAssetPath, w, h, isPixel)
     drawBubbles(
         context,
         canvas,
@@ -459,6 +473,103 @@ object DdayWidgetVisuals {
   private const val BUBBLE_TAIL_H_DP = 6f
   private const val BUBBLE_TAIL_INSET_DP = 10f
   private const val BUBBLE_INK = 0xFF2C3340.toInt()
+
+  // The film-camera background: characters fade with the photo, and its light
+  // leak and grain lie over them. Same as lib/widgets/film_look.dart.
+  private val FILM_MATRIX =
+      floatArrayOf(
+          0.705f, 0.147f, 0.015f, 0f, 30f,
+          0.044f, 0.788f, 0.015f, 0f, 23f,
+          0.043f, 0.143f, 0.617f, 0f, 22f,
+          0f, 0f, 0f, 1f, 0f,
+      )
+
+  private fun isFilm(bgAssetPath: String?): Boolean =
+      bgAssetPath?.endsWith("/widget_film.webp") == true
+
+  private fun drawFilmOver(
+      context: Context,
+      canvas: Canvas,
+      bgAssetPath: String?,
+      w: Int,
+      h: Int,
+      isPixel: Boolean,
+  ) {
+    if (!isFilm(bgAssetPath)) return
+    val over =
+        decodeFlutterAsset(
+            context, "assets/images/widgetbackground/widget_film_over.webp") ?: return
+    canvas.drawBitmap(over, null, Rect(0, 0, w, h), Paint().apply { isFilterBitmap = !isPixel })
+    over.recycle()
+  }
+
+  private const val DATE_FONT = "assets/fonts/PressStart2P-Regular.ttf"
+
+  /**
+   * Names on a contract background's signature lines. Flutter sends the
+   * center (fx, fy) and size as fractions of the card, already shrunk to the
+   * line. Same as lib/data/together_signs.dart.
+   */
+  private fun drawSigns(
+      context: Context,
+      canvas: Canvas,
+      signs: JSONArray?,
+      contentW: Float,
+      contentH: Float,
+      fontAsset: String,
+  ) {
+    if (signs == null) return
+    val custom = if (fontAsset.isBlank()) null else assetTypeface(context, fontAsset)
+    for (i in 0 until signs.length()) {
+      val obj = signs.optJSONObject(i) ?: continue
+      // The name on the classroom's board or the king's banner is today's too (Flutter TogetherSignText.daily).
+      val daily = dailyIndex(obj)?.let { obj.optJSONArray("of")?.optJSONObject(it) }
+      // The film background's date is today's, whenever Flutter saved it.
+      val isDate = obj.optBoolean("date")
+      val text =
+          if (isDate) SimpleDateFormat("''yy MM dd", Locale.US).format(Date())
+          else (daily ?: obj).optString("t")
+      if (text.isBlank()) continue
+      val dateFace = if (isDate) assetTypeface(context, DATE_FONT) else null
+      val size = ((daily ?: obj).optDouble("s", 0.0) * contentW).toFloat()
+      if (size <= 0f) continue
+      val paint =
+          TextPaint().apply {
+            color = parseArgb(obj.optString("c"), default = 0xFF6B3A4A.toInt())
+            textSize = size
+            typeface = dateFace ?: custom ?: pixelTypeface(context)
+            textAlign = Paint.Align.CENTER
+            isAntiAlias = custom != null && !isDate
+            isFilterBitmap = true
+          }
+      // Flutter's 1.2 line box, centered on fy.
+      val fm = paint.fontMetrics
+      val line = size * 1.2f
+      val top = (obj.optDouble("fy", 0.0) * contentH).toFloat() - line / 2f
+      val baseline = top + line * -fm.ascent / (fm.descent - fm.ascent).coerceAtLeast(1f)
+      canvas.drawText(text, (obj.optDouble("fx", 0.5) * contentW).toFloat(), baseline, paint)
+    }
+  }
+
+  /**
+   * What people hold (Flutter TogetherHeld) is dealt anew every day: "of" has the
+   * pictures, "days" which one each day of the cycle shows. Days are counted
+   * from 1970 by the phone's calendar, same as Flutter TogetherPeg.today.
+   */
+  private fun dailyAsset(obj: JSONObject): String? =
+      dailyIndex(obj)?.let { obj.optJSONArray("of")?.optString(it) }?.ifBlank { null }
+
+  private fun dailyIndex(obj: JSONObject): Int? {
+    val days = obj.optJSONArray("days") ?: return null
+    if (days.length() == 0) return null
+    val day = Math.floorMod(LocalDate.now().toEpochDay(), days.length().toLong()).toInt()
+    return days.optInt(day)
+  }
+
+  /** Whether the card shows something else tomorrow without the app. */
+  fun changesDaily(bubbles: JSONArray, signs: JSONArray): Boolean =
+      signs.optJSONObject(0)?.let { it.optBoolean("date") || it.has("days") } == true ||
+          (0 until bubbles.length()).any { bubbles.optJSONObject(it)?.has("days") == true }
 
   /**
    * Speech bubbles on top of the characters. Each entry: t (text), x/y
@@ -513,15 +624,30 @@ object DdayWidgetVisuals {
       val obj = bubbles.optJSONObject(i) ?: continue
       // Sticker (Flutter TogetherSticker): the picture as is in a kw x kh dp
       // box, centered on x/y, grown by s and turned by r like a bubble.
-      val stickerAsset = obj.optString("k")
+      val stickerAsset = dailyAsset(obj) ?: obj.optString("k")
       if (stickerAsset.isNotBlank()) {
         val bmp =
             stickerBitmaps.getOrPut(stickerAsset) { decodeFlutterAsset(context, stickerAsset) }
         val kw = obj.optDouble("kw", 0.0).toFloat() * density
         val kh = obj.optDouble("kh", 0.0).toFloat() * density
         if (bmp == null || kw <= 0f || kh <= 0f) continue
-        val cx = widthPx / 2f + obj.optInt("x", 0) * density
-        val cy = heightPx / 2f - obj.optInt("y", 0) * density
+        // The lunch table (Flutter TogetherLunch) covers the card exactly
+        // like the background under it.
+        if (obj.optBoolean("full")) {
+          canvas.drawBitmap(
+              bmp,
+              null,
+              RectF(0f, 0f, widthPx, heightPx),
+              Paint().apply {
+                isFilterBitmap = !isPixel
+                isAntiAlias = !isPixel
+              },
+          )
+          continue
+        }
+        // Clothes pegs (Flutter TogetherPegs) come at fractions of a dp.
+        val cx = widthPx / 2f + obj.optDouble("x", 0.0).toFloat() * density
+        val cy = heightPx / 2f - obj.optDouble("y", 0.0).toFloat() * density
         val degrees = ((obj.optInt("r", 0) % 360) + 360) % 360
         val grow = obj.optInt("s", 100).coerceIn(50, 300) / 100f
         canvas.save()
@@ -861,6 +987,11 @@ object DdayWidgetVisuals {
   /** Load a Flutter asset (e.g. assets/images/…) from the APK AssetManager. */
   fun decodeFlutterAsset(context: Context, assetPath: String?): Bitmap? {
     if (assetPath.isNullOrBlank()) return null
+    // Backgrounds became WebP. A widget placed before that update still has
+    // the old name saved until the app is opened again.
+    if (assetPath.startsWith("assets/images/widgetbackground/") && assetPath.endsWith(".png")) {
+      return decodeFlutterAsset(context, assetPath.removeSuffix(".png") + ".webp")
+    }
     val filePath = when {
       assetPath.startsWith("file://") -> assetPath.removePrefix("file://")
       assetPath.startsWith("/") -> assetPath
